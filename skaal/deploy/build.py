@@ -30,6 +30,8 @@ from __future__ import annotations
 import importlib.resources as resources
 import shutil
 from collections.abc import Iterable
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
 from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -133,6 +135,10 @@ def build_artefacts(
     if dev:
         resolved_requirements = _rewrite_requirements_for_dev(resolved_requirements, env.target)
 
+    base_image = (
+        None if dev else _published_runtime_image(env.target, python_version, resolved_requirements)
+    )
+
     runtime_bindings = RuntimeBindingManifest.from_bound_plan(bound, env)
     runtime_bindings_json = runtime_bindings.to_json()
     (resolved_out / "runtime_bindings.json").write_text(runtime_bindings_json, encoding="utf-8")
@@ -161,6 +167,7 @@ def build_artefacts(
                 bound_fingerprint=bound.bound_fingerprint,
                 app_fingerprint=bound.app_fingerprint,
                 requirements=resolved_requirements,
+                base_image=base_image,
                 dev_skaal_source=dev,
             )
             _render_resource(template_env, context, resource_dir)
@@ -378,6 +385,59 @@ def _default_requirements(
     ):
         extras.append("serve")
     return (f"skaal[{','.join(extras)}]",)
+
+
+_PUBLISHED_RUNTIME_IMAGE_REGISTRY = "ghcr.io/elouen-ginat/skaal"
+
+
+def _published_runtime_image(
+    target: Target, python_version: str, requirements: tuple[str, ...]
+) -> str | None:
+    """Return the published Skaal runtime image for `requirements`, if applicable.
+
+    The pre-baked image path only applies when the artefact dependencies are
+    entirely satisfied by `skaal[...]` extras. Custom third-party requirements
+    still need the slow path that installs from the generated `pyproject.toml`.
+    """
+    extras = _skaal_extras_from_requirements(requirements)
+    if extras is None:
+        return None
+
+    image_name = f"runtime-{target.value}-py{python_version.replace('.', '')}"
+    base_extras = {"runtime", target.value}
+    extra_suffix_parts = sorted(extra for extra in extras if extra not in base_extras)
+    if extra_suffix_parts:
+        image_name = f"{image_name}-{'-'.join(extra_suffix_parts)}"
+    return f"{_PUBLISHED_RUNTIME_IMAGE_REGISTRY}/{image_name}:{_skaal_version()}"
+
+
+def _skaal_extras_from_requirements(requirements: tuple[str, ...]) -> set[str] | None:
+    """Return the union of Skaal extras required by `requirements`, if exact.
+
+    Returns `None` when any requirement falls outside the single-source-of-truth
+    Skaal extras table, in which case the caller must keep the install-heavy
+    Dockerfile path.
+    """
+    extras: set[str] = set()
+    for spec in requirements:
+        stripped = spec.strip()
+        base_spec = stripped.split(" @ ", 1)[0].strip()
+        if not base_spec.startswith("skaal"):
+            return None
+        if base_spec == "skaal":
+            continue
+        if not (base_spec.startswith("skaal[") and base_spec.endswith("]")):
+            return None
+        extras.update(part.strip() for part in base_spec[6:-1].split(",") if part.strip())
+    return extras
+
+
+def _skaal_version() -> str:
+    """Return the installed Skaal version used to tag published runtime images."""
+    try:
+        return package_version("skaal")
+    except PackageNotFoundError:
+        return "0.0.0"
 
 
 def _template_root(target: Target) -> Path:

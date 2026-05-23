@@ -51,8 +51,8 @@ def test_build_artefacts_writes_dockerfile_handler_bootstrap_pyproject(
         assert body, f"{name} is empty"
 
     dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
-    assert "python:3.11" in dockerfile
-    assert "uv pip install" in dockerfile
+    assert "ghcr.io/elouen-ginat/skaal/runtime-aws-py311:0.4.0" in dockerfile
+    assert "uv pip install" not in dockerfile
     assert "SKAAL_APP=svc" in dockerfile
 
 
@@ -276,3 +276,59 @@ def test_build_artefacts_groups_function_artefacts_by_backend(tmp_path: Path) ->
     assert {entry.slug for entry in manifest.resources} == {"functions-lambda"}
     handler = (out / "functions-lambda" / "handler.py").read_text(encoding="utf-8")
     assert 'os.environ.get("SKAAL_RESOURCE_BARE_NAME", "")' in handler
+
+
+def test_build_artefacts_dev_mode_keeps_slow_install_path(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    bound, env = _bound_for(app)
+    out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path, dev=True)
+
+    resource_dir = next(p for p in out.iterdir() if p.is_dir())
+    dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "public.ecr.aws/lambda/python:3.11" in dockerfile
+    assert "uv pip install" in dockerfile
+    assert "COPY _skaal_src ./_skaal_src" in dockerfile
+
+
+def test_build_artefacts_custom_requirements_fall_back_to_install_path(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    bound, env = _bound_for(app)
+    out = build_artefacts(
+        bound,
+        env,
+        _spec_for(app),
+        out_dir=tmp_path,
+        requirements=["skaal[runtime,aws]", "httpx>=0.27"],
+    )
+
+    resource_dir = next(p for p in out.iterdir() if p.is_dir())
+    dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "public.ecr.aws/lambda/python:3.11" in dockerfile
+    assert "uv pip install" in dockerfile
+
+
+def test_build_artefacts_gcp_uses_published_runtime_base_image(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    env = Environment(name="prod", target=Target.GCP, region="us-central1")
+    bound, _ = _bound_for(app, env=env)
+    out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path)
+
+    resource_dir = next(p for p in out.iterdir() if p.is_dir())
+    dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "ghcr.io/elouen-ginat/skaal/runtime-gcp-py311-serve:0.4.0" in dockerfile
+    assert "uv pip install" not in dockerfile

@@ -155,6 +155,7 @@ class BuildContext(BaseModel):
     bound_fingerprint: str
     app_fingerprint: str
     requirements: tuple[str, ...]
+    base_image: str | None = None
     dev_skaal_source: bool = False
 
 
