@@ -5,7 +5,7 @@ from typing import Any, cast
 
 from sqlmodel import Field, select
 
-from skaal import App, BlobStore, Store, Topic, blueprint
+from skaal import App, BlobStore, Secret, Store, Topic, blueprint
 from skaal.inference import EdgeKind, ResourceKind
 from skaal.permissions.infer import infer_permissions
 from skaal.permissions.verbs import PermissionVerb
@@ -167,6 +167,46 @@ def test_infer_permissions_warns_and_falls_back_for_native_calls() -> None:
         _inferred_id(Sessions): frozenset({PermissionVerb.READ, PermissionVerb.WRITE})
     }
     assert any("native client calls" in str(warning.message) for warning in captured)
+
+
+def test_blueprint_carries_declared_env_secret_permissions() -> None:
+    app = App("svc")
+
+    @app.expose(secrets=[Secret("API_TOKEN")])
+    async def query() -> dict[str, str]:
+        return {"status": "ok"}
+
+    resource = next(
+        resource for resource in blueprint(app).resources if resource.id == _inferred_id(query)
+    )
+
+    assert resource.overrides.permissions.by_target() == {
+        "API_TOKEN": frozenset({PermissionVerb.READ})
+    }
+
+
+def test_blueprint_carries_declared_cloud_secret_permissions() -> None:
+    app = App("svc")
+
+    @app.expose(
+        secrets=[
+            Secret(
+                "DB_DSN",
+                provider="aws-secrets-manager",
+                source="arn:aws:secretsmanager:eu-west-3:123:secret:db",
+            )
+        ]
+    )
+    async def query() -> dict[str, str]:
+        return {"status": "ok"}
+
+    resource = next(
+        resource for resource in blueprint(app).resources if resource.id == _inferred_id(query)
+    )
+
+    assert resource.overrides.permissions.by_target() == {
+        "arn:aws:secretsmanager:eu-west-3:123:secret:db": frozenset({PermissionVerb.READ})
+    }
 
 
 def test_blueprint_emits_edges_from_channel_permissions() -> None:

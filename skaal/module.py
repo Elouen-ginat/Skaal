@@ -29,6 +29,7 @@ from skaal.inference.model import (
     SchemaRef,
     SourceLocation,
 )
+from skaal.permissions.verbs import Permission, PermissionVerb
 from skaal.types import (
     BeforeInvocation,
     Bulkhead,
@@ -328,6 +329,17 @@ class Module:
             ref = outer(fn)
             _attach_owner(ref, self)
             if secrets:
+                permissions = ref.overrides.permissions.with_explicit(
+                    *(
+                        Permission(verb=PermissionVerb.READ, target=ref_obj.source_id)
+                        for ref_obj in secrets
+                    )
+                )
+                overrides = ref.overrides.model_copy(update={"permissions": permissions})
+                ref.overrides = overrides
+                ref.__skaal_inferred__ = ref.__skaal_inferred__.model_copy(
+                    update={"overrides": overrides}
+                )
                 for ref_obj in secrets:
                     self.secret(ref_obj)
             self._functions[fn.__name__] = ref
