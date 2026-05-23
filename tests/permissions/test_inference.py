@@ -3,7 +3,7 @@ from __future__ import annotations
 import warnings
 from typing import Any, cast
 
-from skaal import App, Store, blueprint
+from skaal import App, BlobStore, Store, Topic, blueprint
 from skaal.inference import EdgeKind, ResourceKind
 from skaal.permissions.infer import infer_permissions
 from skaal.permissions.verbs import PermissionVerb
@@ -48,6 +48,26 @@ def test_infer_permissions_detects_sync_store_calls() -> None:
     permissions = infer_permissions(lookup)
 
     assert permissions.by_target() == {_inferred_id(Sessions): frozenset({PermissionVerb.READ})}
+
+
+def test_infer_permissions_detects_blob_calls() -> None:
+    app = App("svc")
+
+    @app.storage(kind="blob")
+    class Assets(BlobStore):
+        pass
+
+    @app.expose()
+    async def upload(key: str) -> bool:
+        exists = await Assets.exists(key)
+        await Assets.put_bytes(key, b"payload")
+        return exists
+
+    permissions = infer_permissions(upload)
+
+    assert permissions.by_target() == {
+        _inferred_id(Assets): frozenset({PermissionVerb.READ, PermissionVerb.WRITE})
+    }
 
 
 def test_infer_permissions_detects_nested_helper_calls() -> None:
@@ -104,6 +124,36 @@ def test_infer_permissions_warns_and_falls_back_for_native_calls() -> None:
         _inferred_id(Sessions): frozenset({PermissionVerb.READ, PermissionVerb.WRITE})
     }
     assert any("native client calls" in str(warning.message) for warning in captured)
+
+
+def test_blueprint_emits_edges_from_channel_permissions() -> None:
+    app = App("svc")
+
+    @app.channel()
+    class Events(Topic[dict[str, str]]):
+        pass
+
+    events = app.get_channel(Events)
+
+    @app.expose()
+    async def fanout() -> None:
+        await events.send({"kind": "ping"})
+        async for _event in events.receive():
+            break
+
+    plan = blueprint(app)
+    edges = {(edge.source_id, edge.target_id, edge.kind) for edge in plan.edges}
+
+    assert (
+        _inferred_id(fanout),
+        _inferred_id(Events),
+        EdgeKind.WRITES,
+    ) in edges
+    assert (
+        _inferred_id(fanout),
+        _inferred_id(Events),
+        EdgeKind.SUBSCRIBES,
+    ) in edges
 
 
 def test_blueprint_emits_edges_from_inferred_permissions() -> None:
