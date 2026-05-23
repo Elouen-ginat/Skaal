@@ -34,6 +34,22 @@ def test_infer_permissions_detects_direct_store_calls() -> None:
     }
 
 
+def test_infer_permissions_detects_sync_store_calls() -> None:
+    app = App("svc")
+
+    @app.storage()
+    class Sessions(Store[dict[str, str]]):
+        pass
+
+    @app.expose()
+    def lookup(user_id: str) -> dict[str, str] | None:
+        return Sessions.sync_get(user_id)
+
+    permissions = infer_permissions(lookup)
+
+    assert permissions.by_target() == {_inferred_id(Sessions): frozenset({PermissionVerb.READ})}
+
+
 def test_infer_permissions_detects_nested_helper_calls() -> None:
     app = App("svc")
 

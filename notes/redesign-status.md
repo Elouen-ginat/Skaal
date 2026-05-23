@@ -7,7 +7,7 @@ This file is the canonical answer to "where are we in the redesign?" It carries 
 
 ## Phase 9+ — Deploy UX overhaul (ADR 043)
 
-- 2026-05-23: ADR 043 is in progress; published runtime base images, shared compute artefact grouping, the typed `ArtefactPlan` build view, edge-aware synth ordering in the deploy walker, the Aurora Serverless v2 fast path, the opt-in `session_stack` reuse fixture, and perf-budget coverage are landed. Phase 10 has started with `skaal.permissions`, direct-call permission inference on `@app.expose()`, explicit `reads=` / `writes=` / `invokes=` / `admins=` overrides, `suppress=` support, and inferred edges on `Blueprint` resources. Full permissions-driven dispatch still depends on broader primitive coverage, method-table completeness enforcement, and the later identity planner.
+- 2026-05-23: ADR 043 is in progress; published runtime base images, shared compute artefact grouping, the typed `ArtefactPlan` build view, edge-aware synth ordering in the deploy walker, the Aurora Serverless v2 fast path, the opt-in `session_stack` reuse fixture, and perf-budget coverage are landed. Phase 10 has started with `skaal.permissions`, direct-call permission inference on `@app.expose()`, explicit `reads=` / `writes=` / `invokes=` / `admins=` overrides, `suppress=` support, method-table completeness enforcement for the currently inferred primitive surfaces, and inferred edges on `Blueprint` resources. Full permissions-driven dispatch still depends on broader primitive coverage and the later identity planner.
 
 ---
 
