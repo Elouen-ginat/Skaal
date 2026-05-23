@@ -20,6 +20,13 @@ _COMPUTE_KINDS: frozenset[ResourceKind] = frozenset(
     }
 )
 
+_RELATIONAL_SESSION_METHODS: dict[str, PermissionVerb] = {
+    "add": PermissionVerb.WRITE,
+    "delete": PermissionVerb.WRITE,
+    "exec": PermissionVerb.READ,
+    "get": PermissionVerb.READ,
+}
+
 
 def infer_permissions(
     fn: Callable[..., Any], *, max_helper_depth: int = 2, warn: bool = True
@@ -39,6 +46,7 @@ class _PermissionVisitor(ast.NodeVisitor):
         self._permissions: list[Permission] = []
         self._resource_names = _resource_names(self._globals)
         self._compute_names = _compute_names(self._globals)
+        self._session_resources: dict[str, BlueprintResource] = {}
         self._module_name = getattr(self._root, "__module__", None)
         self._walk_callable(self._root, depth=0)
 
@@ -60,7 +68,23 @@ class _PermissionVisitor(ast.NodeVisitor):
             compute = self._compute_names.get(node.value.id)
             if compute is not None:
                 self._compute_names[target.id] = compute
+            session_resource = self._session_resources.get(node.value.id)
+            if session_resource is not None:
+                self._session_resources[target.id] = session_resource
         self.generic_visit(node)
+
+    def visit_AsyncWith(self, node: ast.AsyncWith) -> None:
+        previous_sessions = dict(self._session_resources)
+        for item in node.items:
+            if item.optional_vars is None or not isinstance(item.optional_vars, ast.Name):
+                continue
+            resource = self._session_resource_for(item.context_expr)
+            if resource is not None:
+                self._session_resources[item.optional_vars.id] = resource
+        try:
+            self.generic_visit(node)
+        finally:
+            self._session_resources = previous_sessions
 
     def visit_Call(self, node: ast.Call) -> None:
         if self._maybe_record_invoke(node):
@@ -126,6 +150,13 @@ class _PermissionVisitor(ast.NodeVisitor):
     def _maybe_record_resource_call(self, node: ast.Call) -> bool:
         if not isinstance(node.func, ast.Attribute):
             return False
+        session_resource = self._session_resource_for(node.func.value)
+        if session_resource is not None:
+            verb = _RELATIONAL_SESSION_METHODS.get(node.func.attr)
+            if verb is None:
+                return False
+            self._permissions.append(Permission(verb=verb, target=session_resource.id))
+            return True
         resource = self._resolve_identifier(node.func.value)
         if resource is None or resource.kind not in METHOD_TABLES:
             return False
@@ -157,7 +188,7 @@ class _PermissionVisitor(ast.NodeVisitor):
         if not isinstance(node.func, ast.Name):
             return
         helper = self._globals.get(node.func.id)
-        if not callable(helper):
+        if not inspect.isfunction(helper):
             return
         if getattr(helper, "__module__", None) != getattr(
             self, "_module", getattr(helper, "__module__", None)
@@ -185,6 +216,20 @@ class _PermissionVisitor(ast.NodeVisitor):
             )
             return None
         return None
+
+    def _session_resource_for(self, node: ast.AST) -> BlueprintResource | None:
+        if isinstance(node, ast.Name):
+            resource = self._session_resources.get(node.id)
+            if resource is not None:
+                return resource
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            return None
+        if node.func.attr != "session":
+            return None
+        resource = self._resolve_identifier(node.func.value)
+        if resource is None or resource.kind is not ResourceKind.RELATIONAL:
+            return None
+        return resource
 
     def _warn(self, message: str) -> None:
         if not self._warn_enabled:

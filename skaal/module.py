@@ -44,6 +44,7 @@ from skaal.types.invoke import AuthClaims
 from skaal.types.protocols import AsyncPublishTarget
 
 if TYPE_CHECKING:
+    from skaal.decorators import ComputeRef, ResourceIdentifier, StorageResource
     from skaal.schedule import Cron, Every
     from skaal.secrets import SecretRegistry
     from skaal.topic import Topic
@@ -263,11 +264,11 @@ class Module:
         circuit_breaker: CircuitBreaker | None = ...,
         rate_limit: RateLimit | None = ...,
         bulkhead: Bulkhead | None = ...,
-        reads: tuple[object, ...] | None = ...,
-        writes: tuple[object, ...] | None = ...,
-        invokes: tuple[object, ...] | None = ...,
-        admins: tuple[object, ...] | None = ...,
-        suppress: tuple[object, ...] | None = ...,
+        reads: tuple[StorageResource, ...] | None = ...,
+        writes: tuple[StorageResource, ...] | None = ...,
+        invokes: tuple[ComputeRef, ...] | None = ...,
+        admins: tuple[StorageResource, ...] | None = ...,
+        suppress: tuple[ResourceIdentifier, ...] | None = ...,
         secrets: list[SecretRef] | None = ...,
     ) -> F: ...
 
@@ -280,11 +281,11 @@ class Module:
         circuit_breaker: CircuitBreaker | None = ...,
         rate_limit: RateLimit | None = ...,
         bulkhead: Bulkhead | None = ...,
-        reads: tuple[object, ...] | None = ...,
-        writes: tuple[object, ...] | None = ...,
-        invokes: tuple[object, ...] | None = ...,
-        admins: tuple[object, ...] | None = ...,
-        suppress: tuple[object, ...] | None = ...,
+        reads: tuple[StorageResource, ...] | None = ...,
+        writes: tuple[StorageResource, ...] | None = ...,
+        invokes: tuple[ComputeRef, ...] | None = ...,
+        admins: tuple[StorageResource, ...] | None = ...,
+        suppress: tuple[ResourceIdentifier, ...] | None = ...,
         secrets: list[SecretRef] | None = ...,
     ) -> Callable[[F], F]: ...
 
@@ -296,11 +297,11 @@ class Module:
         circuit_breaker: CircuitBreaker | None = None,
         rate_limit: RateLimit | None = None,
         bulkhead: Bulkhead | None = None,
-        reads: tuple[object, ...] | None = None,
-        writes: tuple[object, ...] | None = None,
-        invokes: tuple[object, ...] | None = None,
-        admins: tuple[object, ...] | None = None,
-        suppress: tuple[object, ...] | None = None,
+        reads: tuple[StorageResource, ...] | None = None,
+        writes: tuple[StorageResource, ...] | None = None,
+        invokes: tuple[ComputeRef, ...] | None = None,
+        admins: tuple[StorageResource, ...] | None = None,
+        suppress: tuple[ResourceIdentifier, ...] | None = None,
         secrets: list[SecretRef] | None = None,
     ) -> F | Callable[[F], F]:
         """Register a function with optional resilience policies.

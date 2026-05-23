@@ -3,10 +3,13 @@ from __future__ import annotations
 import warnings
 from typing import Any, cast
 
+from sqlmodel import Field, select
+
 from skaal import App, BlobStore, Store, Topic, blueprint
 from skaal.inference import EdgeKind, ResourceKind
 from skaal.permissions.infer import infer_permissions
 from skaal.permissions.verbs import PermissionVerb
+from skaal.table import Table
 
 
 def _inferred_id(target: object) -> str:
@@ -67,6 +70,46 @@ def test_infer_permissions_detects_blob_calls() -> None:
 
     assert permissions.by_target() == {
         _inferred_id(Assets): frozenset({PermissionVerb.READ, PermissionVerb.WRITE})
+    }
+
+
+def test_infer_permissions_detects_relational_session_calls() -> None:
+    app = App("svc")
+
+    @app.storage(kind="relational")
+    class CommentRows(Table, table=True):
+        id: int | None = Field(default=None, primary_key=True)
+        body: str
+
+    @app.expose()
+    async def list_comments() -> list[CommentRows]:
+        async with CommentRows.session() as session:
+            result = await session.exec(select(CommentRows))
+            return list(result)
+
+    permissions = infer_permissions(list_comments)
+
+    assert permissions.by_target() == {_inferred_id(CommentRows): frozenset({PermissionVerb.READ})}
+
+
+def test_infer_permissions_detects_relational_session_writes() -> None:
+    app = App("svc")
+
+    @app.storage(kind="relational")
+    class CommentWrites(Table, table=True):
+        id: int | None = Field(default=None, primary_key=True)
+        body: str
+
+    @app.expose()
+    async def add_comment(body: str) -> None:
+        async with CommentWrites.session() as session:
+            session.add(CommentWrites(body=body))
+            await session.commit()
+
+    permissions = infer_permissions(add_comment)
+
+    assert permissions.by_target() == {
+        _inferred_id(CommentWrites): frozenset({PermissionVerb.WRITE})
     }
 
 
@@ -153,6 +196,30 @@ def test_blueprint_emits_edges_from_channel_permissions() -> None:
         _inferred_id(fanout),
         _inferred_id(Events),
         EdgeKind.SUBSCRIBES,
+    ) in edges
+
+
+def test_blueprint_emits_edges_from_relational_permissions() -> None:
+    app = App("svc")
+
+    @app.storage(kind="relational")
+    class CommentEdges(Table, table=True):
+        id: int | None = Field(default=None, primary_key=True)
+        body: str
+
+    @app.expose()
+    async def list_comments() -> list[CommentEdges]:
+        async with CommentEdges.session() as session:
+            result = await session.exec(select(CommentEdges))
+            return list(result)
+
+    plan = blueprint(app)
+    edges = {(edge.source_id, edge.target_id, edge.kind) for edge in plan.edges}
+
+    assert (
+        _inferred_id(list_comments),
+        _inferred_id(CommentEdges),
+        EdgeKind.READS,
     ) in edges
 
 

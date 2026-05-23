@@ -27,7 +27,17 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable
-from typing import Any, Generic, Literal, TypeVar, cast, get_args, get_origin
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    TypeAlias,
+    TypeVar,
+    cast,
+    get_args,
+    get_origin,
+)
 
 from typing_extensions import ParamSpec
 
@@ -50,6 +60,12 @@ from skaal.types.compute import (
     ResiliencePolicies,
     Retry,
 )
+
+if TYPE_CHECKING:
+    from skaal.blob import BlobStore
+    from skaal.storage import Store
+    from skaal.table import Table
+    from skaal.topic import Topic
 
 C = TypeVar("C", bound=type)
 P = ParamSpec("P")
@@ -106,6 +122,18 @@ class FunctionRef(Generic[P, R]):
     @property
     def __signature__(self) -> inspect.Signature:
         return inspect.signature(self.__wrapped__)
+
+
+if TYPE_CHECKING:
+    StorageResource: TypeAlias = (
+        type[Store[Any]] | type[Table[Any]] | type[BlobStore[Any]] | type[Topic[Any]]
+    )
+    ComputeRef: TypeAlias = FunctionRef[..., Any]
+    ResourceIdentifier: TypeAlias = StorageResource | ComputeRef | str
+else:
+    StorageResource: TypeAlias = Any
+    ComputeRef: TypeAlias = Any
+    ResourceIdentifier: TypeAlias = Any
 
 
 def _extract_backend_pin(cls: type) -> type[Backend[Any]] | None:
@@ -311,11 +339,11 @@ def expose(
     circuit_breaker: CircuitBreaker | None = None,
     rate_limit: RateLimit | None = None,
     bulkhead: Bulkhead | None = None,
-    reads: tuple[object, ...] | None = None,
-    writes: tuple[object, ...] | None = None,
-    invokes: tuple[object, ...] | None = None,
-    admins: tuple[object, ...] | None = None,
-    suppress: tuple[object, ...] | None = None,
+    reads: tuple[StorageResource, ...] | None = None,
+    writes: tuple[StorageResource, ...] | None = None,
+    invokes: tuple[ComputeRef, ...] | None = None,
+    admins: tuple[StorageResource, ...] | None = None,
+    suppress: tuple[ResourceIdentifier, ...] | None = None,
 ) -> Callable[[Callable[P, R]], FunctionRef[P, R]]:
     """Declare a Skaal compute function with optional resilience policies.
 
@@ -367,11 +395,11 @@ def expose(
 def _merged_permissions(
     inferred: PermissionSet,
     *,
-    reads: tuple[object, ...] | None,
-    writes: tuple[object, ...] | None,
-    invokes: tuple[object, ...] | None,
-    admins: tuple[object, ...] | None,
-    suppress: tuple[object, ...] | None,
+    reads: tuple[StorageResource, ...] | None,
+    writes: tuple[StorageResource, ...] | None,
+    invokes: tuple[ComputeRef, ...] | None,
+    admins: tuple[StorageResource, ...] | None,
+    suppress: tuple[ResourceIdentifier, ...] | None,
 ) -> PermissionSet:
     merged = inferred
     if suppress:
@@ -386,7 +414,7 @@ def _merged_permissions(
     return merged
 
 
-def _explicit_permission(verb: PermissionVerb, target: object) -> Permission:
+def _explicit_permission(verb: PermissionVerb, target: ResourceIdentifier) -> Permission:
     return Permission.model_validate({"verb": verb, "target": target, "source": "explicit"})
 
 
