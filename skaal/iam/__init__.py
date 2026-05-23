@@ -24,6 +24,7 @@ from skaal.iam.actions import (
     roles_for,
 )
 from skaal.iam.identity import IdentityOverride, RuntimeIdentity
+from skaal.iam.planner import plan_identities
 
 __all__ = [
     "AWS_IAM_ACTIONS",
@@ -33,5 +34,6 @@ __all__ = [
     "IdentityOverride",
     "RuntimeIdentity",
     "actions_for",
+    "plan_identities",
     "roles_for",
 ]
