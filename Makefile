@@ -1,5 +1,6 @@
 .PHONY: install dev lint format typecheck pyright test test-cov test-storage test-schema \
-        hooks audit ci clean help docs docs-serve docs-build
+	test-nonregression test-nonregression-local test-nonregression-aws \
+	test-nonregression-gcp hooks audit ci clean help docs docs-serve docs-build
 
 # ── Environment ────────────────────────────────────────────────────────────────
 PYTHON  ?= python
@@ -8,6 +9,11 @@ PYTEST  ?= pytest
 RUFF    ?= ruff
 MYPY    ?= mypy
 PYRIGHT ?= pyright
+UV      ?= uv
+
+NONREGRESSION_LOCAL_TESTS = tests/nonregression/test_local_deploy.py tests/nonregression/test_kitchen_sink_local.py
+NONREGRESSION_AWS_TESTS   = tests/nonregression/test_aws_deploy.py tests/nonregression/test_kitchen_sink_aws.py
+NONREGRESSION_GCP_TESTS   = tests/nonregression/test_gcp_deploy.py tests/nonregression/test_kitchen_sink_gcp.py
 
 help:
 	@echo "Skaal — common dev tasks"
@@ -25,6 +31,7 @@ help:
 	@echo "  make test        run pytest"
 	@echo "  make test-cov    run pytest with coverage (terminal + html)"
 	@echo "  make test-storage|test-schema  scoped suites"
+	@echo "  make test-nonregression[-local|-aws|-gcp]  deploy smoke suites"
 	@echo ""
 	@echo "  make ci          full local pre-flight: lint + typecheck + hooks + tests"
 	@echo ""
@@ -71,6 +78,17 @@ test-storage:
 
 test-schema:
 	$(PYTEST) tests/schema/ -q
+
+test-nonregression: test-nonregression-local test-nonregression-aws test-nonregression-gcp
+
+test-nonregression-local:
+	$(UV) run $(PYTHON) -c "import os, pytest, sys; os.environ.setdefault('SKAAL_RUN_NONREGRESSION', '1'); os.environ.setdefault('SKAAL_NONREGRESSION_LOCAL', '1'); sys.exit(pytest.main('$(NONREGRESSION_LOCAL_TESTS) -vv -s'.split()))"
+
+test-nonregression-aws:
+	$(UV) run $(PYTHON) -c "import os, pytest, sys; os.environ.setdefault('SKAAL_RUN_NONREGRESSION', '1'); os.environ.setdefault('SKAAL_NONREGRESSION_AWS', '1'); os.environ.setdefault('SKAAL_NONREGRESSION_DEEP_LEAK_CHECK', '1'); os.environ.setdefault('AWS_REGION', 'us-east-1'); sys.exit(pytest.main('$(NONREGRESSION_AWS_TESTS) -vv -s'.split()))"
+
+test-nonregression-gcp:
+	$(UV) run $(PYTHON) -c "import os, pytest, sys; os.environ.setdefault('SKAAL_RUN_NONREGRESSION', '1'); os.environ.setdefault('SKAAL_NONREGRESSION_GCP', '1'); os.environ.setdefault('SKAAL_NONREGRESSION_DEEP_LEAK_CHECK', '1'); os.environ.setdefault('SKAAL_NONREGRESSION_GCP_REGION', 'us-central1'); sys.exit(pytest.main('$(NONREGRESSION_GCP_TESTS) -vv -s'.split()))"
 
 # Run the same checks CI runs, in roughly the same order.
 ci: lint typecheck hooks test

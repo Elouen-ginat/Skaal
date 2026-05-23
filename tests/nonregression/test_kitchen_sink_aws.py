@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from tests.nonregression.conftest import (
+    assert_aws_http_status,
     deployed_stack,
     find_endpoint_url,
     requires_aws,
@@ -53,21 +54,36 @@ def test_kitchen_sink_aws_deploy(tmp_path: Path) -> None:
 
         with httpx.Client(base_url=base_url, timeout=30.0) as client:
             healthz = client.get("/healthz")
-            assert healthz.status_code == 200, (
-                f"GET {base_url}/healthz returned {healthz.status_code}: {healthz.text}"
+            assert_aws_http_status(
+                status_code=healthz.status_code,
+                expected_status=200,
+                response_text=healthz.text,
+                request_desc=f"GET {base_url}/healthz",
+                stack=stack,
+                region=region,
             )
 
             created = client.post(
                 "/users",
                 json={"id": "nonregression-aws-sink", "name": "kitchen sink"},
             )
-            assert created.status_code == 201, (
-                f"POST {base_url}/users returned {created.status_code}: {created.text}"
+            assert_aws_http_status(
+                status_code=created.status_code,
+                expected_status=201,
+                response_text=created.text,
+                request_desc=f"POST {base_url}/users",
+                stack=stack,
+                region=region,
             )
 
             listed = client.get("/users")
-            assert listed.status_code == 200, (
-                f"GET {base_url}/users returned {listed.status_code}: {listed.text}"
+            assert_aws_http_status(
+                status_code=listed.status_code,
+                expected_status=200,
+                response_text=listed.text,
+                request_desc=f"GET {base_url}/users",
+                stack=stack,
+                region=region,
             )
             ids = {u["id"] for u in listed.json().get("users", [])}
             assert "nonregression-aws-sink" in ids, (

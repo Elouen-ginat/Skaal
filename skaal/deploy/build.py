@@ -141,35 +141,38 @@ def build_artefacts(
     skaal_source_root = _resolve_skaal_source_root() if dev else None
 
     entries: list[ManifestResourceEntry] = []
+    rendered_slugs: set[str] = set()
     for resource in target_resources:
-        slug = resource_slug(resource)
-        resource_dir = resolved_out / slug
-        resource_dir.mkdir(parents=True, exist_ok=True)
-        context = BuildContext(
-            app_name=bound.app,
-            env_name=env.name,
-            target=env.target,
-            user_package=app_spec.top_package,
-            app_target=app_spec.reference,
-            python_version=python_version,
-            resource_id=resource.inferred.id,
-            resource_kind=resource.inferred.kind,
-            resource_bare_name=resource.inferred.source.bare_name,
-            backend=resource.backend,
-            bound_fingerprint=bound.bound_fingerprint,
-            app_fingerprint=bound.app_fingerprint,
-            requirements=resolved_requirements,
-            dev_skaal_source=dev,
-        )
-        _render_resource(template_env, context, resource_dir)
-        (resource_dir / "runtime_bindings.json").write_text(
-            runtime_bindings_json,
-            encoding="utf-8",
-        )
-        if user_package_source is not None:
-            _copy_user_package(user_package_source, resource_dir / app_spec.top_package)
-        if skaal_source_root is not None:
-            _copy_skaal_source(skaal_source_root, resource_dir / "_skaal_src")
+        slug = _artifact_slug_for(resource)
+        if slug not in rendered_slugs:
+            resource_dir = resolved_out / slug
+            resource_dir.mkdir(parents=True, exist_ok=True)
+            context = BuildContext(
+                app_name=bound.app,
+                env_name=env.name,
+                target=env.target,
+                user_package=app_spec.top_package,
+                app_target=app_spec.reference,
+                python_version=python_version,
+                resource_id=resource.inferred.id,
+                resource_kind=resource.inferred.kind,
+                resource_bare_name=resource.inferred.source.bare_name,
+                backend=resource.backend,
+                bound_fingerprint=bound.bound_fingerprint,
+                app_fingerprint=bound.app_fingerprint,
+                requirements=resolved_requirements,
+                dev_skaal_source=dev,
+            )
+            _render_resource(template_env, context, resource_dir)
+            (resource_dir / "runtime_bindings.json").write_text(
+                runtime_bindings_json,
+                encoding="utf-8",
+            )
+            if user_package_source is not None:
+                _copy_user_package(user_package_source, resource_dir / app_spec.top_package)
+            if skaal_source_root is not None:
+                _copy_skaal_source(skaal_source_root, resource_dir / "_skaal_src")
+            rendered_slugs.add(slug)
         entries.append(ManifestResourceEntry.for_resource(resource, slug=slug))
 
     manifest = BuildManifest(
@@ -331,6 +334,21 @@ def _slug_for(resource: PlannedResource) -> str:
     collide on disk.
     """
     return resource_slug(resource)
+
+
+def _artifact_slug_for(resource: PlannedResource) -> str:
+    """Return the rendered artefact directory slug for `resource`.
+
+    Plain `FUNCTION` resources share one container artefact per backend so
+    multiple `@app.expose()` callables do not each force an identical image
+    build and push. Other compute kinds keep a per-resource artefact because
+    their handlers still need dedicated event-source wiring.
+    """
+    if resource.inferred.kind is not ResourceKind.FUNCTION:
+        return _slug_for(resource)
+    backend_key = "".join(char if char.isalnum() else "-" for char in resource.backend.lower())
+    normalized_backend = "-".join(part for part in backend_key.split("-") if part) or "function"
+    return f"functions-{normalized_backend}"
 
 
 def _default_requirements(

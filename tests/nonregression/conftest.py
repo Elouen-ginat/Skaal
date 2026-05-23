@@ -21,14 +21,20 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, TextIO
 
 import pytest
+
+from skaal.cli._pulumi import pulumi_backend_url_for_dir
 
 UMBRELLA_GATE = "SKAAL_RUN_NONREGRESSION"
 LOCAL_GATE = "SKAAL_NONREGRESSION_LOCAL"
@@ -139,6 +145,7 @@ def _run(
     timeout: float = DEPLOY_BUDGET_SECONDS,
 ) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
+    env.setdefault("PYTHONUNBUFFERED", "1")
     # `skaal deploy` calls `importlib.import_module(spec.module)` and the
     # Python console-script entry point does NOT add the cwd to `sys.path`
     # (only `python script.py` / `python -c` do). Prepend `cwd` to PYTHONPATH
@@ -150,28 +157,78 @@ def _run(
     # `check=False` here so we can re-raise with the captured output attached;
     # the bare `CalledProcessError` `subprocess.run(check=True)` raises hides
     # stderr inside a private attribute and pytest only prints the exit code.
-    proc = subprocess.run(
+    proc = subprocess.Popen(
         cmd,
         cwd=cwd,
-        check=False,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         env=env,
-        timeout=timeout,
+        bufsize=1,
     )
-    if check and proc.returncode != 0:
+    stdout_chunks: list[str] = []
+    stderr_chunks: list[str] = []
+
+    def _forward(stream: TextIO, sink: TextIO, collector: list[str]) -> None:
+        try:
+            for line in iter(stream.readline, ""):
+                collector.append(line)
+                sink.write(line)
+                sink.flush()
+        finally:
+            stream.close()
+
+    assert proc.stdout is not None
+    assert proc.stderr is not None
+    stdout_thread = threading.Thread(
+        target=_forward,
+        args=(proc.stdout, sys.stdout, stdout_chunks),
+        daemon=True,
+    )
+    stderr_thread = threading.Thread(
+        target=_forward,
+        args=(proc.stderr, sys.stderr, stderr_chunks),
+        daemon=True,
+    )
+    stdout_thread.start()
+    stderr_thread.start()
+
+    try:
+        returncode = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        proc.kill()
+        proc.wait(timeout=5)
+        stdout_thread.join(timeout=5)
+        stderr_thread.join(timeout=5)
+        stdout = "".join(stdout_chunks)
+        stderr = "".join(stderr_chunks)
+        timeout_exc = subprocess.TimeoutExpired(cmd, timeout, output=stdout, stderr=stderr)
+        timeout_exc.add_note(f"cwd: {cwd}\n--- stdout ---\n{stdout}\n--- stderr ---\n{stderr}")
+        raise timeout_exc from exc
+
+    stdout_thread.join(timeout=5)
+    stderr_thread.join(timeout=5)
+    completed = subprocess.CompletedProcess(
+        cmd,
+        returncode,
+        stdout="".join(stdout_chunks),
+        stderr="".join(stderr_chunks),
+    )
+    if check and completed.returncode != 0:
         exc = subprocess.CalledProcessError(
-            proc.returncode,
+            completed.returncode,
             cmd,
-            output=proc.stdout,
-            stderr=proc.stderr,
+            output=completed.stdout,
+            stderr=completed.stderr,
         )
         # `CalledProcessError.__str__` only includes the exit code; attach
         # captured output as a PEP 678 note so pytest renders it in the
         # failure section without us needing a custom exception type.
-        exc.add_note(f"cwd: {cwd}\n--- stdout ---\n{proc.stdout}\n--- stderr ---\n{proc.stderr}")
+        exc.add_note(
+            f"cwd: {cwd}\n--- stdout ---\n{completed.stdout}\n--- stderr ---\n{completed.stderr}"
+        )
         raise exc
-    return proc
+    return completed
 
 
 def _copy_example(repo_root: Path, example: str, dest: Path, skaal_toml: str) -> None:
@@ -182,6 +239,40 @@ def _copy_example(repo_root: Path, example: str, dest: Path, skaal_toml: str) ->
 
 def _stack_workdir(project_dir: Path, env_name: str) -> Path:
     return project_dir / ".skaal" / "build" / env_name
+
+
+def _stack_name(app_name: str, env_name: str) -> str:
+    return f"{app_name}-{env_name}" if app_name else env_name
+
+
+@contextmanager
+def _project_pulumi_env(project_dir: Path) -> Iterator[None]:
+    previous_backend = os.environ.get("PULUMI_BACKEND_URL")
+    previous_passphrase = os.environ.get("PULUMI_CONFIG_PASSPHRASE")
+
+    if "PULUMI_CONFIG_PASSPHRASE" not in os.environ:
+        os.environ["PULUMI_CONFIG_PASSPHRASE"] = ""
+    if "PULUMI_BACKEND_URL" not in os.environ:
+        state_dir = (project_dir / ".skaal" / "pulumi-state").resolve()
+        credentials = Path.home() / ".pulumi" / "credentials.json"
+        cloud_token = os.environ.get("PULUMI_ACCESS_TOKEN", "").strip()
+        use_local = state_dir.exists() or not (credentials.exists() and cloud_token)
+        if use_local:
+            state_dir.mkdir(parents=True, exist_ok=True)
+            os.environ["PULUMI_BACKEND_URL"] = pulumi_backend_url_for_dir(state_dir)
+
+    try:
+        yield
+    finally:
+        if previous_backend is None:
+            os.environ.pop("PULUMI_BACKEND_URL", None)
+        else:
+            os.environ["PULUMI_BACKEND_URL"] = previous_backend
+
+        if previous_passphrase is None:
+            os.environ.pop("PULUMI_CONFIG_PASSPHRASE", None)
+        else:
+            os.environ["PULUMI_CONFIG_PASSPHRASE"] = previous_passphrase
 
 
 def _resolve_app_name(project_dir: Path, app_spec: str) -> str:
@@ -209,7 +300,7 @@ def _resolve_app_name(project_dir: Path, app_spec: str) -> str:
     return proc.stdout.strip()
 
 
-def _destroy(project_dir: Path, env_name: str, app_spec: str) -> None:
+def _destroy(project_dir: Path, env_name: str, app_spec: str, *, app_name: str) -> None:
     """Tear down the stack. Tries `skaal destroy --yes` first, then Pulumi."""
     try:
         _run(
@@ -227,21 +318,20 @@ def _destroy(project_dir: Path, env_name: str, app_spec: str) -> None:
                 f"Destroy fallback requires the `pulumi` automation API. CLI error was: {cli_exc}"
             ) from exc
 
-        stack = auto.create_or_select_stack(
-            stack_name=env_name,
-            work_dir=str(_stack_workdir(project_dir, env_name)),
-        )
-        stack.destroy(on_output=lambda _msg: None)
-        stack.workspace.remove_stack(env_name)
+        with _project_pulumi_env(project_dir):
+            stack_name = _stack_name(app_name, env_name)
+            stack = auto.select_stack(
+                stack_name=stack_name,
+                work_dir=str(_stack_workdir(project_dir, env_name)),
+                program=lambda: None,
+            )
+            stack.destroy(on_output=lambda _msg: None)
+            stack.workspace.remove_stack(stack_name)
 
 
-def _pulumi_resources_after_destroy(project_dir: Path, env_name: str) -> list[str]:
-    """Return URNs Pulumi still tracks after destroy.
-
-    A clean destroy leaves the stack root (`pulumi:pulumi:Stack`) and nothing
-    else. Anything beyond that is a leak — the destroy claimed success but
-    state still references infrastructure that may exist in the cloud.
-    """
+def _pulumi_stack_resources(
+    project_dir: Path, env_name: str, *, app_name: str
+) -> list[dict[str, Any]]:
     try:
         from pulumi import automation as auto
     except ImportError:  # pragma: no cover
@@ -249,19 +339,111 @@ def _pulumi_resources_after_destroy(project_dir: Path, env_name: str) -> list[st
 
     work_dir = _stack_workdir(project_dir, env_name)
     if not work_dir.exists():
-        # The destroy fallback already removed the stack from state.
         return []
+
     try:
-        stack = auto.select_stack(
-            stack_name=env_name,
-            work_dir=str(work_dir),
-            program=lambda: None,
-        )
+        with _project_pulumi_env(project_dir):
+            stack = auto.select_stack(
+                stack_name=_stack_name(app_name, env_name),
+                work_dir=str(work_dir),
+                program=lambda: None,
+            )
     except auto.CommandError:
         return []
 
     deployment = stack.export_stack()
     resources = deployment.deployment.get("resources", []) if deployment.deployment else []
+    return [res for res in resources if isinstance(res, dict)]
+
+
+def _aws_lambda_log_groups_from_resources(resources: list[dict[str, Any]]) -> list[str]:
+    names: list[str] = []
+    for resource in resources:
+        if resource.get("type") != "aws:cloudwatch/logGroup:LogGroup":
+            continue
+        outputs = resource.get("outputs")
+        if not isinstance(outputs, dict):
+            continue
+        name = outputs.get("name")
+        if isinstance(name, str) and name.startswith("/aws/lambda/") and name not in names:
+            names.append(name)
+    return names
+
+
+def _format_aws_log_timestamp(timestamp_ms: int) -> str:
+    return datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC).isoformat()
+
+
+def _aws_lambda_debug_dump(
+    project_dir: Path,
+    env_name: str,
+    *,
+    app_name: str,
+    region: str,
+    lookback_seconds: int = 900,
+    max_groups: int = 6,
+    max_events_per_group: int = 20,
+) -> str:
+    try:
+        import boto3  # type: ignore[import-untyped]
+    except ImportError:
+        return "CloudWatch log dump unavailable because `boto3` is not installed."
+
+    resources = _pulumi_stack_resources(project_dir, env_name, app_name=app_name)
+    log_groups = _aws_lambda_log_groups_from_resources(resources)
+    if not log_groups:
+        return "No Lambda log groups were found in the current Pulumi stack state."
+
+    client = boto3.client("logs", region_name=region)
+    start_time_ms = int((time.time() - lookback_seconds) * 1000)
+    sections: list[str] = []
+    groups_with_events = 0
+
+    for log_group in log_groups[:max_groups]:
+        try:
+            response = client.filter_log_events(
+                logGroupName=log_group,
+                startTime=start_time_ms,
+                limit=max_events_per_group,
+            )
+        except Exception as exc:
+            sections.append(f"[{log_group}] unable to read logs: {exc}")
+            continue
+
+        events = response.get("events", [])
+        if not events:
+            continue
+
+        rendered_events: list[str] = []
+        for event in events[-max_events_per_group:]:
+            timestamp = event.get("timestamp")
+            message = str(event.get("message", "")).rstrip()
+            if isinstance(timestamp, int):
+                rendered_events.append(f"{_format_aws_log_timestamp(timestamp)} {message}")
+            else:
+                rendered_events.append(message)
+
+        groups_with_events += 1
+        sections.append(f"[{log_group}]\n" + "\n".join(rendered_events))
+
+    if groups_with_events == 0 and not sections:
+        return (
+            "No recent Lambda log events were found in the current stack's CloudWatch log groups "
+            f"during the last {lookback_seconds}s."
+        )
+    return "\n\n".join(sections)
+
+
+def _pulumi_resources_after_destroy(
+    project_dir: Path, env_name: str, *, app_name: str
+) -> list[str]:
+    """Return URNs Pulumi still tracks after destroy.
+
+    A clean destroy leaves the stack root (`pulumi:pulumi:Stack`) and nothing
+    else. Anything beyond that is a leak — the destroy claimed success but
+    state still references infrastructure that may exist in the cloud.
+    """
+    resources = _pulumi_stack_resources(project_dir, env_name, app_name=app_name)
     leaks: list[str] = []
     for res in resources:
         urn = str(res.get("urn", ""))
@@ -340,7 +522,11 @@ def _leak_check(
     project_dir: Path,
 ) -> LeakReport:
     report = LeakReport()
-    report.pulumi_resources = _pulumi_resources_after_destroy(project_dir, env_name)
+    report.pulumi_resources = _pulumi_resources_after_destroy(
+        project_dir,
+        env_name,
+        app_name=app_name,
+    )
 
     if not app_name:
         return report
@@ -349,6 +535,28 @@ def _leak_check(
     elif target == "gcp" and project:
         report.cloud_resources = _gcp_labeled_resources(app_name, env_name, project)
     return report
+
+
+def assert_aws_http_status(
+    *,
+    status_code: int,
+    expected_status: int,
+    response_text: str,
+    request_desc: str,
+    stack: DeployedStack,
+    region: str,
+) -> None:
+    if status_code == expected_status:
+        return
+
+    message = f"{request_desc} returned {status_code}: {response_text}"
+    debug_dump = _aws_lambda_debug_dump(
+        stack.project_dir,
+        stack.env_name,
+        app_name=stack.app_name,
+        region=region,
+    )
+    raise AssertionError(f"{message}\n\nRecent CloudWatch logs:\n{debug_dump}")
 
 
 @contextmanager
@@ -384,85 +592,102 @@ def deployed_stack(
     app_name = _resolve_app_name(project_dir, app_spec)
 
     body_exc: BaseException | None = None
-    try:
-        started = time.monotonic()
-        deploy = _run(
-            ["skaal", "deploy", "--yes", "--env", env_name, app_spec],
-            cwd=project_dir,
-            check=True,
-            timeout=deploy_budget_seconds,
-        )
-        elapsed = time.monotonic() - started
+    with _project_pulumi_env(project_dir):
+        try:
+            started = time.monotonic()
+            print(
+                f"[nonregression] deploying {example} to {target} (env={env_name})",
+                flush=True,
+            )
+            deploy = _run(
+                ["skaal", "deploy", "--yes", "--env", env_name, app_spec],
+                cwd=project_dir,
+                check=True,
+                timeout=deploy_budget_seconds,
+            )
+            elapsed = time.monotonic() - started
+            print(
+                f"[nonregression] deploy finished for {example} on {target} in {elapsed:.1f}s",
+                flush=True,
+            )
 
-        handle = DeployedStack(
-            project_dir=project_dir,
-            env_name=env_name,
-            target=target,
-            app_spec=app_spec,
-            app_name=app_name,
-            deploy_stdout=deploy.stdout,
-            deploy_stderr=deploy.stderr,
-        )
-        assert elapsed < deploy_budget_seconds, (
-            f"`skaal deploy --env {env_name}` ({target}) took {elapsed:.1f}s "
-            f"— over the {deploy_budget_seconds}s budget."
-        )
+            handle = DeployedStack(
+                project_dir=project_dir,
+                env_name=env_name,
+                target=target,
+                app_spec=app_spec,
+                app_name=app_name,
+                deploy_stdout=deploy.stdout,
+                deploy_stderr=deploy.stderr,
+            )
+            assert elapsed < deploy_budget_seconds, (
+                f"`skaal deploy --env {env_name}` ({target}) took {elapsed:.1f}s "
+                f"— over the {deploy_budget_seconds}s budget."
+            )
 
-        yield handle
-    except BaseException as exc:
-        body_exc = exc
-        raise
-    finally:
-        # `pulumi up` may have partially created resources even when it
-        # ultimately failed, and those resources are referenced by the local
-        # stack state. Always attempt destroy — skip only when no stack
-        # workdir was ever produced (e.g. the deploy aborted before Pulumi
-        # was invoked at all).
-        destroy_error: BaseException | None = None
-        if _stack_workdir(project_dir, env_name).exists():
-            try:
-                _destroy(project_dir, env_name, app_spec)
-            except Exception as exc:
-                destroy_error = exc
+            yield handle
+        except BaseException as exc:
+            body_exc = exc
+            raise
+        finally:
+            # `pulumi up` may have partially created resources even when it
+            # ultimately failed, and those resources are referenced by the local
+            # stack state. Always attempt destroy — skip only when no stack
+            # workdir was ever produced (e.g. the deploy aborted before Pulumi
+            # was invoked at all).
+            destroy_error: BaseException | None = None
+            if _stack_workdir(project_dir, env_name).exists():
+                try:
+                    print(
+                        f"[nonregression] destroying {example} on {target} (env={env_name})",
+                        flush=True,
+                    )
+                    _destroy(project_dir, env_name, app_spec, app_name=app_name)
+                    print(
+                        f"[nonregression] destroy finished for {example} on {target}",
+                        flush=True,
+                    )
+                except Exception as exc:
+                    destroy_error = exc
 
-        if body_exc is not None:
-            # The original deploy/body error will propagate via `raise`.
-            # Attach the teardown outcome so a maintainer reading the
-            # failure knows whether they still need to clean up manually.
-            if destroy_error is not None:
-                body_exc.add_note(
-                    "Best-effort teardown after the failure above also raised: "
-                    f"{destroy_error}. Cloud resources may be orphaned — verify "
-                    "and clean up manually."
-                )
+            if body_exc is not None:
+                # The original deploy/body error will propagate via `raise`.
+                # Attach the teardown outcome so a maintainer reading the
+                # failure knows whether they still need to clean up manually.
+                if destroy_error is not None:
+                    body_exc.add_note(
+                        "Best-effort teardown after the failure above also raised: "
+                        f"{destroy_error}. Cloud resources may be orphaned — verify "
+                        "and clean up manually."
+                    )
+                else:
+                    body_exc.add_note(
+                        "Best-effort teardown after the failure above completed — "
+                        "no orphaned resources expected."
+                    )
             else:
-                body_exc.add_note(
-                    "Best-effort teardown after the failure above completed — "
-                    "no orphaned resources expected."
-                )
-        else:
-            if destroy_error is not None:
-                pytest.fail(
-                    f"Teardown failed for {target!r}/{env_name!r} — manual cleanup "
-                    f"likely required to avoid orphaned cloud resources: {destroy_error}",
-                    pytrace=False,
-                )
-
-            if leak_check:
-                report = _leak_check(
-                    target=target,
-                    app_name=app_name,
-                    env_name=env_name,
-                    region=aws_region,
-                    project=gcp_project,
-                    project_dir=project_dir,
-                )
-                if not report.is_clean:
+                if destroy_error is not None:
                     pytest.fail(
-                        f"Leak check failed after destroying {target!r}/{env_name!r}:\n"
-                        f"{report.format()}",
+                        f"Teardown failed for {target!r}/{env_name!r} — manual cleanup "
+                        f"likely required to avoid orphaned cloud resources: {destroy_error}",
                         pytrace=False,
                     )
+
+                if leak_check:
+                    report = _leak_check(
+                        target=target,
+                        app_name=app_name,
+                        env_name=env_name,
+                        region=aws_region,
+                        project=gcp_project,
+                        project_dir=project_dir,
+                    )
+                    if not report.is_clean:
+                        pytest.fail(
+                            f"Leak check failed after destroying {target!r}/{env_name!r}:\n"
+                            f"{report.format()}",
+                            pytrace=False,
+                        )
 
 
 _URL_TERMINATOR_RE = re.compile(r"[\s\"',<>]")
@@ -599,6 +824,9 @@ __all__: list[str] = [
     "DeployedStack",
     "LeakReport",
     "RunningApp",
+    "_project_pulumi_env",
+    "_stack_name",
+    "assert_aws_http_status",
     "deployed_stack",
     "find_endpoint_url",
     "requires_aws",

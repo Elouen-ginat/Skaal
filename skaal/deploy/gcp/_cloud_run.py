@@ -29,6 +29,7 @@ import pulumi_gcp as gcp
 
 from skaal.binding.model import Plan
 from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
+from skaal.deploy.build import _artifact_slug_for
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.inference.model import ResourceKind
 
@@ -52,12 +53,25 @@ class CloudRunScaffold:
     image: docker.Image
     repository: gcp.artifactregistry.Repository
     iam_bindings: tuple[Any, ...] = ()
+    shared_artifact: bool = False
 
     def as_extras(self) -> tuple[Any, ...]:
         """Return the non-primary scaffolding resources as a tuple."""
-        if self.service_account is None:
-            return (self.image, self.repository, *self.iam_bindings)
-        return (self.service_account, self.image, self.repository, *self.iam_bindings)
+        extras: list[Any] = []
+        if self.service_account is not None:
+            extras.append(self.service_account)
+        if not self.shared_artifact:
+            extras.extend((self.image, self.repository))
+        extras.extend(self.iam_bindings)
+        return tuple(extras)
+
+
+@dataclass(frozen=True)
+class SharedCloudRunArtifact:
+    """A reusable Artifact Registry repository + image pair for grouped functions."""
+
+    image: docker.Image
+    repository: gcp.artifactregistry.Repository
 
 
 @dataclass(frozen=True)
@@ -109,8 +123,16 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         extra_env: Mapping[str, Any] | None = None,
     ) -> CloudRunScaffold:
         cfg = ctx.config
-        repository = self._build_repository(ctx, cfg)
-        image = self._build_image(ctx, cfg, repository)
+        artifact_slug = _artifact_slug_for(ctx.resource)
+        shared_artifact = self._shared_artifact(ctx, artifact_slug)
+        if shared_artifact is None:
+            repository = self._build_repository(ctx, cfg, artifact_slug=artifact_slug)
+            image = self._build_image(ctx, cfg, repository, artifact_slug=artifact_slug)
+            shared = False
+        else:
+            repository = shared_artifact.repository
+            image = shared_artifact.image
+            shared = True
         service_account = (
             self._build_service_account(ctx, cfg) if cfg.iam.provision_service_account else None
         )
@@ -133,6 +155,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
             image=image,
             repository=repository,
             iam_bindings=(*iam_bindings, *invoker_bindings),
+            shared_artifact=shared,
         )
 
     def _build_invoker_bindings(
@@ -219,11 +242,14 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         self,
         ctx: SynthContext[GcpConfig],
         cfg: GcpConfig,
+        *,
+        artifact_slug: str,
     ) -> gcp.artifactregistry.Repository:
+        artifact_name = _artifact_pulumi_name(ctx, artifact_slug)
         return gcp.artifactregistry.Repository(
-            f"{ctx.pulumi_name}-repo",
+            f"{artifact_name}-repo",
             location=_artifact_registry_location(ctx, cfg),
-            repository_id=_repository_id(ctx.pulumi_name),
+            repository_id=_repository_id(artifact_name),
             format=cfg.artifact_registry.format,
             labels=ctx.tags,
         )
@@ -233,8 +259,11 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         ctx: SynthContext[GcpConfig],
         cfg: GcpConfig,
         repository: gcp.artifactregistry.Repository,
+        *,
+        artifact_slug: str,
     ) -> docker.Image:
-        image_tag = _artifact_tag_for_dir(ctx.build_dir / ctx.resource_slug)
+        artifact_name = _artifact_pulumi_name(ctx, artifact_slug)
+        image_tag = _artifact_tag_for_dir(ctx.build_dir / artifact_slug)
         image_name = pulumi.Output.concat(
             _artifact_registry_location(ctx, cfg),
             "-docker.pkg.dev/",
@@ -242,16 +271,16 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
             "/",
             repository.repository_id,
             "/",
-            ctx.resource_slug,
+            artifact_slug,
             ":",
             image_tag,
         )
         return docker.Image(
-            f"{ctx.pulumi_name}-image",
+            f"{artifact_name}-image",
             image_name=image_name,
             build=docker.DockerBuildArgs(
-                context=str(ctx.build_dir / ctx.resource_slug),
-                dockerfile=str(ctx.build_dir / ctx.resource_slug / "Dockerfile"),
+                context=str(ctx.build_dir / artifact_slug),
+                dockerfile=str(ctx.build_dir / artifact_slug / "Dockerfile"),
                 platform="linux/amd64",
             ),
         )
@@ -357,6 +386,8 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
             "SKAAL_APP": ctx.bound.app,
             "SKAAL_ENV": ctx.env.name,
             "SKAAL_RESOURCE_ID": ctx.resource_id,
+            "SKAAL_RESOURCE_KIND": ctx.resource.inferred.kind.value,
+            "SKAAL_RESOURCE_BARE_NAME": ctx.resource.inferred.source.bare_name,
             "SKAAL_FINGERPRINT": ctx.bound.bound_fingerprint,
             # ``PORT`` is reserved by Cloud Run — the platform injects it
             # automatically and rejects user-set values. Container code
@@ -370,6 +401,35 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         if extra:
             merged.update(extra)
         return merged
+
+    @staticmethod
+    def _shared_artifact(
+        ctx: SynthContext[GcpConfig],
+        artifact_slug: str,
+    ) -> SharedCloudRunArtifact | None:
+        if ctx.resource.inferred.kind is not ResourceKind.FUNCTION:
+            return None
+        for resource in ctx.bound.resources:
+            if resource.inferred.id == ctx.resource_id:
+                break
+            if resource.external or resource.inferred.kind is not ResourceKind.FUNCTION:
+                continue
+            if _artifact_slug_for(resource) != artifact_slug:
+                continue
+            result = ctx.peers.get(resource.inferred.id)
+            if result is None:
+                continue
+            repository = next(
+                (extra for extra in result.extras if extra.__class__.__name__ == "Repository"),
+                None,
+            )
+            image = next(
+                (extra for extra in result.extras if extra.__class__.__name__ == "Image"),
+                None,
+            )
+            if repository is not None and image is not None:
+                return SharedCloudRunArtifact(image=image, repository=repository)
+        return None
 
 
 def _artifact_registry_location(ctx: SynthContext[GcpConfig], cfg: GcpConfig) -> str:
@@ -411,6 +471,22 @@ def _service_account_id(name: str) -> str:
     digest = hashlib.sha1(collapsed.encode("utf-8"), usedforsecurity=False).hexdigest()[:6]
     head = collapsed[:23]
     return f"{head}-{digest}"
+
+
+def _artifact_pulumi_name(ctx: SynthContext[GcpConfig], artifact_slug: str) -> str:
+    """Return the Pulumi name prefix for the artefact shared by `artifact_slug`."""
+    if artifact_slug == ctx.resource_slug:
+        return ctx.pulumi_name
+    app_key = _name_token(ctx.bound.app)
+    env_key = _name_token(ctx.env.name)
+    return f"skaal-{app_key}-{env_key}-{artifact_slug}"
+
+
+def _name_token(value: str) -> str:
+    """Return a lowercase hyphenated token safe for shared provider names."""
+    sanitized = "".join(char if char.isalnum() else "-" for char in value.lower())
+    collapsed = "-".join(part for part in sanitized.split("-") if part)
+    return collapsed or "skaal"
 
 
 __all__ = ["CloudRunScaffold", "CloudRunSynth", "PreScaffold"]

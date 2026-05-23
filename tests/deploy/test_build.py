@@ -77,7 +77,7 @@ def test_build_artefacts_round_trips_manifest_through_pydantic(tmp_path: Path) -
     assert entry.kind is ResourceKind.FUNCTION
     assert "predict" in entry.id
     assert entry.external is False
-    assert entry.slug.startswith("predict-")
+    assert entry.slug == "functions-lambda"
 
 
 def test_build_artefacts_skips_storage_resources(tmp_path: Path) -> None:
@@ -222,7 +222,7 @@ def test_build_artefacts_uses_default_out_dir(
 
 
 def test_build_artefacts_resource_slug_is_filesystem_safe(tmp_path: Path) -> None:
-    """Slugs strip module dots and add a short hash to disambiguate."""
+    """Shared function artefacts use a stable filesystem-safe group slug."""
     app = App("svc")
 
     @app.expose()
@@ -233,10 +233,7 @@ def test_build_artefacts_resource_slug_is_filesystem_safe(tmp_path: Path) -> Non
     out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path)
     subdirs = [p.name for p in out.iterdir() if p.is_dir()]
     slug = subdirs[0]
-    assert slug.startswith("greet-")
-    suffix = slug.rsplit("-", 1)[-1]
-    assert len(suffix) == 8
-    assert all(c in "0123456789abcdef" for c in suffix)
+    assert slug == "functions-lambda"
 
 
 def test_build_artefacts_uses_app_spec_top_package_in_dockerfile(
@@ -255,3 +252,27 @@ def test_build_artefacts_uses_app_spec_top_package_in_dockerfile(
     resource_dir = next(p for p in out.iterdir() if p.is_dir())
     dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY my_corp" in dockerfile
+
+
+def test_build_artefacts_groups_function_artefacts_by_backend(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    @app.expose()
+    async def farewell(name: str) -> dict[str, str]:
+        return {"bye": name}
+
+    bound, env = _bound_for(app)
+    out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path)
+
+    subdirs = sorted(p.name for p in out.iterdir() if p.is_dir())
+    assert subdirs == ["functions-lambda"]
+
+    manifest = _read_manifest(out)
+    assert len(manifest.resources) == 2
+    assert {entry.slug for entry in manifest.resources} == {"functions-lambda"}
+    handler = (out / "functions-lambda" / "handler.py").read_text(encoding="utf-8")
+    assert 'os.environ.get("SKAAL_RESOURCE_BARE_NAME", "")' in handler

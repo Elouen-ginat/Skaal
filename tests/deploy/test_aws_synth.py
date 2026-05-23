@@ -109,6 +109,52 @@ def test_synth_stack_function_emits_lambda(tmp_path: Path) -> None:
     assert "LogGroup" not in extra_class_names
 
 
+def test_synth_stack_functions_share_one_image_and_repository(tmp_path: Path) -> None:
+    import asyncio
+
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    @app.expose()
+    async def farewell(name: str) -> dict[str, str]:
+        return {"bye": name}
+
+    env = _aws_env()
+    bound = _bound(app, env)
+    build_dir = _build(app, bound, env, tmp_path)
+
+    results = synthesize_stack(bound, env, build_dir)
+    assert len(results) == 2
+    functions = [result.primary for result in results.values()]
+    repositories = {
+        id(extra)
+        for result in results.values()
+        for extra in result.extras
+        if extra.__class__.__name__ == "Repository"
+    }
+    images = {
+        id(extra)
+        for result in results.values()
+        for extra in result.extras
+        if extra.__class__.__name__ == "Image"
+    }
+    repository = next(
+        extra
+        for result in results.values()
+        for extra in result.extras
+        if extra.__class__.__name__ == "Repository"
+    )
+    repository_name = asyncio.get_event_loop().run_until_complete(repository.name.future())
+
+    assert all(resource.__class__.__name__ == "Function" for resource in functions)
+    assert len(repositories) == 1
+    assert len(images) == 1
+    assert "svc-prod-functions-lambda" in repository_name
+
+
 def test_synth_stack_store_emits_dynamodb_then_lambda(tmp_path: Path) -> None:
     """Store synth runs before Lambda synth and contributes env vars."""
     app = App("svc")

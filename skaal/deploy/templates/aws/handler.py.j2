@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from typing import Any
 
 from mangum import Mangum
@@ -26,10 +27,11 @@ from bootstrap import load_app, warm_up
 _APP = load_app()
 warm_up(_APP)
 
-# Resource identity is fixed at build time — no runtime string parsing.
-_RESOURCE_ID = "{{ resource_id }}"
-_KIND = "{{ resource_kind }}"
-_BARE_NAME = "{{ resource_bare_name }}"
+# Resource identity comes from the per-Lambda environment so multiple
+# FUNCTION resources can share one built image.
+_RESOURCE_ID = os.environ.get("SKAAL_RESOURCE_ID", "")
+_KIND = os.environ.get("SKAAL_RESOURCE_KIND", "")
+_BARE_NAME = os.environ.get("SKAAL_RESOURCE_BARE_NAME", "")
 _ASGI_HANDLER: Any | None = None
 
 

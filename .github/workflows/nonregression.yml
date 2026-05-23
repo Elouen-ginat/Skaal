@@ -67,7 +67,7 @@ jobs:
           uv run pytest
           tests/nonregression/test_local_deploy.py
           tests/nonregression/test_kitchen_sink_local.py
-          -q -s
+          -vv -s
 
   aws:
     name: AWS target
@@ -119,7 +119,7 @@ jobs:
           uv run pytest
           tests/nonregression/test_aws_deploy.py
           tests/nonregression/test_kitchen_sink_aws.py
-          -q -s
+          -vv -s
 
   gcp:
     name: GCP target
@@ -176,7 +176,7 @@ jobs:
           uv run pytest
           tests/nonregression/test_gcp_deploy.py
           tests/nonregression/test_kitchen_sink_gcp.py
-          -q -s
+          -vv -s
 
   # A single aggregating job so branch-protection only has one required check
   # to gate `main` on, and the matrix can grow without editing settings.

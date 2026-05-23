@@ -102,6 +102,79 @@ def test_synth_stack_function_emits_cloud_run() -> None:
     assert "ServiceIamMember" in extra_class_names
 
 
+def test_synth_stack_functions_share_one_image_and_repository() -> None:
+    import asyncio
+    import tempfile
+
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    @app.expose()
+    async def farewell(name: str) -> dict[str, str]:
+        return {"bye": name}
+
+    env = _gcp_env()
+    bound = app.plan(env, lock=LockFile())
+
+    with tempfile.TemporaryDirectory() as tmp:
+        build_dir = _build(app, bound, env, Path(tmp))
+        results = synthesize_stack(bound, env, build_dir)
+
+    assert len(results) == 2
+    services = [result.primary for result in results.values()]
+    repositories = {
+        id(extra)
+        for result in results.values()
+        for extra in result.extras
+        if extra.__class__.__name__ == "Repository"
+    }
+    images = {
+        id(extra)
+        for result in results.values()
+        for extra in result.extras
+        if extra.__class__.__name__ == "Image"
+    }
+    repository = next(
+        extra
+        for result in results.values()
+        for extra in result.extras
+        if extra.__class__.__name__ == "Repository"
+    )
+    repository_id = asyncio.get_event_loop().run_until_complete(repository.repository_id.future())
+
+    assert all(resource.__class__.__name__ == "Service" for resource in services)
+    assert len(repositories) == 1
+    assert len(images) == 1
+    assert "svc-prod-functions-cloud-run" in repository_id
+
+
+def test_synth_stack_job_queue_name_uses_hyphens_only() -> None:
+    import asyncio
+    import tempfile
+
+    app = App("svc")
+
+    @app.job()
+    async def reindex_user() -> None:
+        return None
+
+    env = _gcp_env()
+    bound = app.plan(env, lock=LockFile())
+
+    with tempfile.TemporaryDirectory() as tmp:
+        build_dir = _build(app, bound, env, Path(tmp))
+        results = synthesize_stack(bound, env, build_dir)
+
+    [(rid, result)] = list(results.items())
+    assert "reindex_user" in rid
+    queue = next(resource for resource in result.extras if resource.__class__.__name__ == "Queue")
+    queue_name = asyncio.get_event_loop().run_until_complete(queue.name.future())
+    assert "_" not in queue_name
+
+
 def test_synth_stack_schedule_uses_public_invocation_without_managed_identity() -> None:
     import asyncio
     import tempfile
@@ -270,6 +343,8 @@ def test_synth_stack_relational_postgres_pins_enterprise_edition() -> None:
 
     @app.storage(kind="relational")
     class Comments(Table[Postgres], table=True):
+        __tablename__ = "comments_for_gcp_synth"  # type: ignore[assignment]
+
         id: int | None = Field(default=None, primary_key=True)
         body: str
 

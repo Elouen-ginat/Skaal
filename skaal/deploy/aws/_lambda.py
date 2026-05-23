@@ -37,6 +37,7 @@ import pulumi_docker as docker
 from skaal.binding.model import Plan
 from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
 from skaal.deploy.aws._config import AwsConfig
+from skaal.deploy.build import _artifact_slug_for
 from skaal.inference.model import ResourceKind
 
 _STORAGE_KINDS: frozenset[ResourceKind] = frozenset(
@@ -59,13 +60,24 @@ class LambdaScaffold:
     log_group: aws.cloudwatch.LogGroup | None
     image: docker.Image
     repository: aws.ecr.Repository
+    shared_artifact: bool = False
 
     def as_extras(self) -> tuple[Any, ...]:
         """Return the non-primary scaffolding resources as a tuple."""
-        extras: list[Any] = [self.role, self.image, self.repository]
+        extras: list[Any] = [self.role]
         if self.log_group is not None:
             extras.insert(1, self.log_group)
+        if not self.shared_artifact:
+            extras.extend((self.image, self.repository))
         return tuple(extras)
+
+
+@dataclass(frozen=True)
+class SharedLambdaArtifact:
+    """A reusable ECR repository + image pair for grouped function artefacts."""
+
+    image: docker.Image
+    repository: aws.ecr.Repository
 
 
 @dataclass(frozen=True)
@@ -127,8 +139,16 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         extra_env: Mapping[str, Any] | None = None,
     ) -> LambdaScaffold:
         cfg = ctx.config
-        repository = self._build_repository(ctx, cfg)
-        image = self._build_image(ctx, cfg, repository)
+        artifact_slug = _artifact_slug_for(ctx.resource)
+        shared_artifact = self._shared_artifact(ctx, artifact_slug)
+        if shared_artifact is None:
+            repository = self._build_repository(ctx, cfg, artifact_slug=artifact_slug)
+            image = self._build_image(ctx, cfg, repository, artifact_slug=artifact_slug)
+            shared = False
+        else:
+            repository = shared_artifact.repository
+            image = shared_artifact.image
+            shared = True
         role = self._build_role(ctx, cfg)
         log_group = (
             self._build_log_group(ctx, cfg) if cfg.lambda_defaults.manage_log_group else None
@@ -146,6 +166,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             log_group=log_group,
             image=image,
             repository=repository,
+            shared_artifact=shared,
         )
 
     # -- Overridable knobs ----------------------------------------------------
@@ -189,9 +210,16 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
 
     # -- Internal Pulumi resource builders ------------------------------------
 
-    def _build_repository(self, ctx: SynthContext[AwsConfig], cfg: AwsConfig) -> aws.ecr.Repository:
+    def _build_repository(
+        self,
+        ctx: SynthContext[AwsConfig],
+        cfg: AwsConfig,
+        *,
+        artifact_slug: str,
+    ) -> aws.ecr.Repository:
+        artifact_name = _artifact_pulumi_name(ctx, artifact_slug)
         return aws.ecr.Repository(
-            _repository_name(f"{ctx.pulumi_name}-repo"),
+            _repository_name(f"{artifact_name}-repo"),
             force_delete=cfg.ecr.force_delete,
             image_tag_mutability=cfg.ecr.image_tag_mutability,
             tags=ctx.tags,
@@ -202,15 +230,18 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         ctx: SynthContext[AwsConfig],
         cfg: AwsConfig,
         repository: aws.ecr.Repository,
+        *,
+        artifact_slug: str,
     ) -> docker.Image:
         creds = aws.ecr.get_authorization_token_output(registry_id=repository.registry_id)
-        image_tag = _artifact_tag_for_dir(ctx.build_dir / ctx.resource_slug)
+        artifact_name = _artifact_pulumi_name(ctx, artifact_slug)
+        image_tag = _artifact_tag_for_dir(ctx.build_dir / artifact_slug)
         return docker.Image(
-            f"{ctx.pulumi_name}-image",
+            f"{artifact_name}-image",
             image_name=pulumi.Output.concat(repository.repository_url, ":", image_tag),
             build=docker.DockerBuildArgs(
-                context=str(ctx.build_dir / ctx.resource_slug),
-                dockerfile=str(ctx.build_dir / ctx.resource_slug / "Dockerfile"),
+                context=str(ctx.build_dir / artifact_slug),
+                dockerfile=str(ctx.build_dir / artifact_slug / "Dockerfile"),
                 platform=cfg.ecr.platform,
             ),
             registry=docker.RegistryArgs(
@@ -292,6 +323,8 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             "SKAAL_APP": ctx.bound.app,
             "SKAAL_ENV": ctx.env.name,
             "SKAAL_RESOURCE_ID": ctx.resource_id,
+            "SKAAL_RESOURCE_KIND": ctx.resource.inferred.kind.value,
+            "SKAAL_RESOURCE_BARE_NAME": ctx.resource.inferred.source.bare_name,
             "SKAAL_FINGERPRINT": ctx.bound.bound_fingerprint,
         }
         merged.update(
@@ -302,6 +335,35 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         if extra:
             merged.update(extra)
         return merged
+
+    @staticmethod
+    def _shared_artifact(
+        ctx: SynthContext[AwsConfig],
+        artifact_slug: str,
+    ) -> SharedLambdaArtifact | None:
+        if ctx.resource.inferred.kind is not ResourceKind.FUNCTION:
+            return None
+        for resource in ctx.bound.resources:
+            if resource.inferred.id == ctx.resource_id:
+                break
+            if resource.external or resource.inferred.kind is not ResourceKind.FUNCTION:
+                continue
+            if _artifact_slug_for(resource) != artifact_slug:
+                continue
+            result = ctx.peers.get(resource.inferred.id)
+            if result is None:
+                continue
+            repository = next(
+                (extra for extra in result.extras if extra.__class__.__name__ == "Repository"),
+                None,
+            )
+            image = next(
+                (extra for extra in result.extras if extra.__class__.__name__ == "Image"),
+                None,
+            )
+            if repository is not None and image is not None:
+                return SharedLambdaArtifact(image=image, repository=repository)
+        return None
 
 
 def _artifact_tag_for_dir(resource_dir: Path) -> str:
@@ -319,6 +381,22 @@ def _artifact_tag_for_dir(resource_dir: Path) -> str:
 def _repository_name(name: str) -> str:
     """Return an ECR-compatible repository name derived from a Pulumi prefix."""
     sanitized = "".join(char if char.isalnum() else "-" for char in name.lower())
+    collapsed = "-".join(part for part in sanitized.split("-") if part)
+    return collapsed or "skaal"
+
+
+def _artifact_pulumi_name(ctx: SynthContext[AwsConfig], artifact_slug: str) -> str:
+    """Return the Pulumi name prefix for the artefact shared by `artifact_slug`."""
+    if artifact_slug == ctx.resource_slug:
+        return ctx.pulumi_name
+    app_key = _name_token(ctx.bound.app)
+    env_key = _name_token(ctx.env.name)
+    return f"skaal-{app_key}-{env_key}-{artifact_slug}"
+
+
+def _name_token(value: str) -> str:
+    """Return a lowercase hyphenated token safe for shared provider names."""
+    sanitized = "".join(char if char.isalnum() else "-" for char in value.lower())
     collapsed = "-".join(part for part in sanitized.split("-") if part)
     return collapsed or "skaal"
 

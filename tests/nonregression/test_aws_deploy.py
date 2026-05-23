@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from tests.nonregression.conftest import (
+    assert_aws_http_status,
     deployed_stack,
     find_endpoint_url,
     requires_aws,
@@ -60,12 +61,24 @@ def test_todo_api_aws_deploy(tmp_path: Path) -> None:
                     "description": "from CI",
                 },
             )
-            assert created.status_code == 201, (
-                f"POST {base_url}/todos returned {created.status_code}: {created.text}"
+            assert_aws_http_status(
+                status_code=created.status_code,
+                expected_status=201,
+                response_text=created.text,
+                request_desc=f"POST {base_url}/todos",
+                stack=stack,
+                region=region,
             )
 
             listed = client.get("/todos")
-            assert listed.status_code == 200, listed.text
+            assert_aws_http_status(
+                status_code=listed.status_code,
+                expected_status=200,
+                response_text=listed.text,
+                request_desc=f"GET {base_url}/todos",
+                stack=stack,
+                region=region,
+            )
             ids = [t["id"] for t in listed.json().get("todos", [])]
             assert "nonregression-aws" in ids, (
                 f"nonregression-aws missing from /todos response: {listed.json()}"
