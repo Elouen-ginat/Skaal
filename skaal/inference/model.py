@@ -166,6 +166,7 @@ class Overrides(BaseModel):
     trigger: Schedule | None = None
     schedule_timezone: str | None = None
     channel_buffer: int | None = None
+    identity: str | None = None
     permissions: PermissionSet = Field(default_factory=PermissionSet)
 
 

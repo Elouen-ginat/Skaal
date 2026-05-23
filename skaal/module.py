@@ -269,6 +269,7 @@ class Module:
         writes: tuple[StorageResource, ...] | None = ...,
         invokes: tuple[ComputeRef, ...] | None = ...,
         admins: tuple[StorageResource, ...] | None = ...,
+        identity: ComputeRef | str | None = ...,
         suppress: tuple[ResourceIdentifier, ...] | None = ...,
         secrets: list[SecretRef] | None = ...,
     ) -> F: ...
@@ -286,6 +287,7 @@ class Module:
         writes: tuple[StorageResource, ...] | None = ...,
         invokes: tuple[ComputeRef, ...] | None = ...,
         admins: tuple[StorageResource, ...] | None = ...,
+        identity: ComputeRef | str | None = ...,
         suppress: tuple[ResourceIdentifier, ...] | None = ...,
         secrets: list[SecretRef] | None = ...,
     ) -> Callable[[F], F]: ...
@@ -302,6 +304,7 @@ class Module:
         writes: tuple[StorageResource, ...] | None = None,
         invokes: tuple[ComputeRef, ...] | None = None,
         admins: tuple[StorageResource, ...] | None = None,
+        identity: ComputeRef | str | None = None,
         suppress: tuple[ResourceIdentifier, ...] | None = None,
         secrets: list[SecretRef] | None = None,
     ) -> F | Callable[[F], F]:
@@ -322,6 +325,7 @@ class Module:
             writes=writes,
             invokes=invokes,
             admins=admins,
+            identity=identity,
             suppress=suppress,
         )
 

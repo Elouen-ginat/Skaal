@@ -128,7 +128,7 @@ if TYPE_CHECKING:
     StorageResource: TypeAlias = (
         type[Store[Any]] | type[Table[Any]] | type[BlobStore[Any]] | type[Topic[Any]]
     )
-    ComputeRef: TypeAlias = FunctionRef[..., Any]
+    ComputeRef: TypeAlias = FunctionRef[..., Any] | Callable[..., Any]
     ResourceIdentifier: TypeAlias = StorageResource | ComputeRef | str
 else:
     StorageResource: TypeAlias = Any
@@ -343,6 +343,7 @@ def expose(
     writes: tuple[StorageResource, ...] | None = None,
     invokes: tuple[ComputeRef, ...] | None = None,
     admins: tuple[StorageResource, ...] | None = None,
+    identity: ComputeRef | str | None = None,
     suppress: tuple[ResourceIdentifier, ...] | None = None,
 ) -> Callable[[Callable[P, R]], FunctionRef[P, R]]:
     """Declare a Skaal compute function with optional resilience policies.
@@ -372,6 +373,7 @@ def expose(
                 admins=admins,
                 suppress=suppress,
             ),
+            identity=_normalize_identity(identity),
             resilience=_resilience(
                 retry=retry,
                 circuit_breaker=circuit_breaker,
@@ -416,6 +418,23 @@ def _merged_permissions(
 
 def _explicit_permission(verb: PermissionVerb, target: ResourceIdentifier) -> Permission:
     return Permission.model_validate({"verb": verb, "target": target, "source": "explicit"})
+
+
+def _normalize_identity(value: ComputeRef | str | None) -> str | None:
+    if value is None or isinstance(value, str):
+        return value
+    inferred = getattr(value, "__skaal_inferred__", None)
+    inferred_id = getattr(inferred, "id", None)
+    if isinstance(inferred_id, str):
+        return inferred_id
+    module = getattr(value, "__module__", None)
+    qualname = getattr(value, "__qualname__", None)
+    if isinstance(module, str) and isinstance(qualname, str):
+        return f"{module}:{qualname}"
+    raise TypeError(
+        "Expected a sibling `@app.expose()` callable, shared identity name, or `None`; "
+        f"got {value!r}."
+    )
 
 
 def _resilience(
