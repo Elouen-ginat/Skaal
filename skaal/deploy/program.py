@@ -85,8 +85,12 @@ def pulumi_program_for(bound: Plan, env: Environment, build_dir: Path) -> Pulumi
 def synthesize_stack(bound: Plan, env: Environment, build_dir: Path) -> dict[str, SynthResult]:
     """Walk `bound.resources` and dispatch each through `env.target`'s synths.
 
-    Storage kinds synthesize before compute kinds so each compute synth
-    sees its upstream storage peers via `ctx.peers`. Externals are
+    When `bound.edges` is populated, resources synthesize in topological
+    levels derived from those dependencies. Edge direction follows the
+    resource-graph model: `source_id` depends on `target_id`, so targets
+    synthesize before their sources. When the plan has no edges yet, the
+    driver falls back to the historical storage-first / compute-second
+    ordering so current Phase 2 plans keep working. Externals are
     skipped: their connection details come from
     `env.backends[external_name]` and the runtime adapter reads them at
     warm-up.
@@ -103,25 +107,23 @@ def synthesize_stack(bound: Plan, env: Environment, build_dir: Path) -> dict[str
     target_config = target.config_for(env)
     peers: dict[str, SynthResult] = {}
 
-    _synthesise_pass(bound, env, build_dir, peers, target_config, kinds=_STORAGE_KINDS)
-    _synthesise_pass(bound, env, build_dir, peers, target_config, kinds=_COMPUTE_KINDS)
+    for level in _synthesis_levels(bound):
+        _synthesise_level(bound, env, build_dir, peers, target_config, level=level)
 
     return peers
 
 
-def _synthesise_pass(
+def _synthesise_level(
     bound: Plan,
     env: Environment,
     build_dir: Path,
     peers: dict[str, SynthResult],
     config: TargetConfig,
     *,
-    kinds: frozenset[ResourceKind],
+    level: tuple[PlannedResource, ...],
 ) -> None:
     target = get_target(env.target)
-    for resource in bound.resources:
-        if resource.external or resource.inferred.kind not in kinds:
-            continue
+    for resource in level:
         synth_fn = target.lookup_synth(resource.backend)
         if synth_fn is None:
             raise SkaalDeployError(
@@ -132,6 +134,62 @@ def _synthesise_pass(
             )
         ctx = _context_for(bound, resource, env, build_dir, peers, config)
         peers[ctx.resource_id] = synth_fn(ctx)
+
+
+def _synthesis_levels(bound: Plan) -> tuple[tuple[PlannedResource, ...], ...]:
+    resources = tuple(resource for resource in bound.resources if not resource.external)
+    if not bound.edges:
+        return _fallback_levels(resources)
+
+    resources_by_id = {resource.inferred.id: resource for resource in resources}
+    all_resources_by_id = {resource.inferred.id: resource for resource in bound.resources}
+    pending = dict.fromkeys(resources_by_id, 0)
+    dependents: dict[str, list[str]] = {resource_id: [] for resource_id in resources_by_id}
+
+    for edge in bound.edges:
+        source = all_resources_by_id.get(edge.source_id)
+        if source is None:
+            raise SkaalDeployError(
+                f"Plan edge references unknown source resource {edge.source_id!r}."
+            )
+        target = all_resources_by_id.get(edge.target_id)
+        if target is None:
+            raise SkaalDeployError(
+                f"Plan edge references unknown target resource {edge.target_id!r}."
+            )
+        if source.external or target.external:
+            continue
+        pending[source.inferred.id] += 1
+        dependents[target.inferred.id].append(source.inferred.id)
+
+    remaining = set(resources_by_id)
+    levels: list[tuple[PlannedResource, ...]] = []
+    while remaining:
+        ready = tuple(
+            resource
+            for resource in resources
+            if resource.inferred.id in remaining and pending[resource.inferred.id] == 0
+        )
+        if not ready:
+            cycle = ", ".join(sorted(remaining))
+            raise SkaalDeployError(
+                f"Plan edges contain a dependency cycle between deployable resources: {cycle}."
+            )
+        levels.append(ready)
+        for resource in ready:
+            remaining.remove(resource.inferred.id)
+            for dependent_id in dependents[resource.inferred.id]:
+                pending[dependent_id] -= 1
+
+    return tuple(levels)
+
+
+def _fallback_levels(
+    resources: tuple[PlannedResource, ...],
+) -> tuple[tuple[PlannedResource, ...], ...]:
+    storage = tuple(resource for resource in resources if resource.inferred.kind in _STORAGE_KINDS)
+    compute = tuple(resource for resource in resources if resource.inferred.kind in _COMPUTE_KINDS)
+    return tuple(level for level in (storage, compute) if level)
 
 
 def _context_for(

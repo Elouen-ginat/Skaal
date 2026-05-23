@@ -1360,7 +1360,7 @@ Phase numbering continues from ADR 042's Phase 8 (GCP deploy + runtime). Phases 
 
 There is **no cleanup phase** — every phase deletes the legacy surface in the same commit as it introduces the new one. No re-exports, no proxy properties, no deprecation window.
 
-Progress note (2026-05-23): Phase 13 is partially landed on the working branch — published base images (§7.1), shared compute artefact grouping (§7.2), `ArtefactPlan` (§3.7), the Aurora Serverless v2 fast path (§7.4), the opt-in non-regression `session_stack` reuse fixture (§7.5), and perf-budget coverage (§9) are in; parallel synth dispatch (§7.3) remains.
+Progress note (2026-05-23): Phase 13 is partially landed on the working branch — published base images (§7.1), shared compute artefact grouping (§7.2), `ArtefactPlan` (§3.7), edge-aware synth ordering groundwork for §7.3, the Aurora Serverless v2 fast path (§7.4), the opt-in non-regression `session_stack` reuse fixture (§7.5), and perf-budget coverage (§9) are in; user-visible parallel synth dispatch still depends on the later-phase permission/edge emitters.
 
 Phase 9 is a single large PR (high-context, low-risk because no behavioural change). Phase 10 is the first user-visible behavioural change. Phases 11/12/13 layer on top.
 
@@ -1372,7 +1372,7 @@ Phase 9 is a single large PR (high-context, low-risk because no behavioural chan
 - **Phase 10**: `tests/permissions/test_inference.py` — table-driven cases per primitive (`Sessions.get(...)` → READ on Sessions; `Outbox.publish(...)` → WRITE on Outbox; nested helper → recursive walk; `.native()` → warning + fallback; `getattr` → warning); `tests/permissions/test_method_table_completeness.py` — every public method on every primitive appears in its table; `tests/permissions/test_explicit_overrides.py` — `reads=`/`writes=`/`invokes=` win over inference.
 - **Phase 11**: `tests/iam/test_role_planner.py` — each `(verb, backend)` pair emits the documented actions; `existing_arn` attaches policies to the named role; the generated policy document never contains `*FullAccess`. Extends `tests/deploy/test_aws_synth.py` to assert per-resource ARN scoping.
 - **Phase 12**: `tests/preflight/test_api_requirements.py` — every backend exposes correct requirements; `compute_requirements(bound)` is deterministic. `tests/preflight/test_aws_preflight.py` mocks STS + IAM-simulate. `tests/cli/test_deploy_cmd.py` shrinks substantially.
-- **Phase 13**: `tests/deploy/test_artefact_plan.py` — sharing topology assertion; `tests/perf/test_build_budget.py` (gated by `SKAAL_PERF=1`) — todo_api deploys end-to-end under the 4-minute budget.
+- **Phase 13**: `tests/deploy/test_artefact_plan.py` — sharing topology assertion; `tests/deploy/test_program.py` — edge-aware synth ordering and cycle rejection; `tests/perf/test_build_budget.py` (gated by `SKAAL_PERF=1`) — todo_api deploys end-to-end under the 4-minute budget.
 
 The non-regression `deployed_stack` lifecycle stays in place; `session_stack` is added next to it, opt-in.
 

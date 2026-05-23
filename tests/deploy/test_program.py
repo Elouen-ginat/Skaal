@@ -7,13 +7,16 @@ the closure requires the optional extras. These tests cover both halves.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from skaal import App
+from skaal import App, Store
 from skaal.binding.model import Environment, LockFile, Target
 from skaal.deploy import pulumi_program_for
+from skaal.deploy._protocol import SynthContext, SynthResult, TargetConfig
 from skaal.errors import MissingExtraError
+from skaal.inference.model import Edge, EdgeKind
 
 
 def _bound_aws(app: App) -> tuple:
@@ -108,3 +111,145 @@ def test_pulumi_program_for_gcp_target_resolves(
     # a running event loop / Pulumi stack), but the build path must succeed.
     program = pulumi_program_for(bound, env, tmp_path)
     assert callable(program)
+
+
+class _FakeTargetConfig(TargetConfig):
+    pass
+
+
+class _RecordingTarget:
+    target = Target.AWS
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.peers_seen: dict[str, tuple[str, ...]] = {}
+
+    def config_for(self, env: Environment) -> _FakeTargetConfig:
+        return _FakeTargetConfig()
+
+    def lookup_synth(self, backend_name: str):
+        return self._synthesize
+
+    def supported_backends(self) -> frozenset[str]:
+        return frozenset({"*"})
+
+    def _synthesize(self, ctx: SynthContext[Any]) -> SynthResult:
+        self.calls.append(ctx.resource_id)
+        self.peers_seen[ctx.resource_id] = tuple(ctx.peers)
+        return SynthResult(resource_id=ctx.resource_id, primary=ctx.resource_id)
+
+
+def test_synthesize_stack_uses_plan_edges_for_dependency_levels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from skaal import deploy as deploy_api
+    from skaal.deploy import program as program_module
+    from skaal.inference.model import ResourceKind
+
+    app = App("svc")
+
+    @app.storage()
+    class Cache(Store[dict]):
+        pass
+
+    @app.expose()
+    async def orphan(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    @app.storage()
+    class Audit(Store[dict]):
+        pass
+
+    @app.expose()
+    async def hit(key: str) -> dict:
+        return await Cache.get(key) or {}
+
+    bound, env = _bound_aws(app)
+    cache = next(resource for resource in bound.resources if resource.inferred.id.endswith("Cache"))
+    audit = next(resource for resource in bound.resources if resource.inferred.id.endswith("Audit"))
+    orphan_fn = next(
+        resource
+        for resource in bound.resources
+        if resource.inferred.kind is ResourceKind.FUNCTION
+        and resource.inferred.id.endswith("orphan")
+    )
+    hit_fn = next(
+        resource
+        for resource in bound.resources
+        if resource.inferred.kind is ResourceKind.FUNCTION and resource.inferred.id.endswith("hit")
+    )
+    ordered_bound = bound.model_copy(
+        update={
+            "resources": (cache, orphan_fn, audit, hit_fn),
+            "edges": (
+                Edge(
+                    source_id=hit_fn.inferred.id,
+                    target_id=cache.inferred.id,
+                    kind=EdgeKind.READS,
+                ),
+            ),
+        }
+    )
+
+    target = _RecordingTarget()
+    monkeypatch.setattr(program_module, "get_target", lambda _target: target)
+
+    results = deploy_api.synthesize_stack(ordered_bound, env, tmp_path)
+
+    assert tuple(results) == tuple(target.calls)
+    assert target.calls == [
+        cache.inferred.id,
+        orphan_fn.inferred.id,
+        audit.inferred.id,
+        hit_fn.inferred.id,
+    ]
+    assert target.peers_seen[hit_fn.inferred.id] == (
+        cache.inferred.id,
+        orphan_fn.inferred.id,
+        audit.inferred.id,
+    )
+
+
+def test_synthesize_stack_rejects_dependency_cycles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from skaal import deploy as deploy_api
+    from skaal.deploy import program as program_module
+    from skaal.inference.model import ResourceKind
+
+    app = App("svc")
+
+    @app.expose()
+    async def left(name: str) -> dict[str, str]:
+        return {"left": name}
+
+    @app.expose()
+    async def right(name: str) -> dict[str, str]:
+        return {"right": name}
+
+    bound, env = _bound_aws(app)
+    functions = tuple(
+        resource for resource in bound.resources if resource.inferred.kind is ResourceKind.FUNCTION
+    )
+    left_fn, right_fn = functions
+    cycled_bound = bound.model_copy(
+        update={
+            "edges": (
+                Edge(
+                    source_id=left_fn.inferred.id,
+                    target_id=right_fn.inferred.id,
+                    kind=EdgeKind.INVOKES,
+                ),
+                Edge(
+                    source_id=right_fn.inferred.id,
+                    target_id=left_fn.inferred.id,
+                    kind=EdgeKind.INVOKES,
+                ),
+            )
+        }
+    )
+
+    monkeypatch.setattr(program_module, "get_target", lambda _target: _RecordingTarget())
+
+    with pytest.raises(Exception, match="dependency cycle"):
+        deploy_api.synthesize_stack(cycled_bound, env, tmp_path)
