@@ -40,6 +40,7 @@ from skaal.inference.model import (
     SchemaRef,
     SourceLocation,
 )
+from skaal.permissions.infer import infer_permissions
 from skaal.types import SecondaryIndex
 from skaal.types.compute import (
     Bulkhead,
@@ -329,6 +330,7 @@ def expose(
         import contextlib
 
         overrides = Overrides(
+            permissions=infer_permissions(fn, warn=False),
             resilience=_resilience(
                 retry=retry,
                 circuit_breaker=circuit_breaker,

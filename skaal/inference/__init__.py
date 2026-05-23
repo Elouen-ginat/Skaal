@@ -22,6 +22,8 @@ from skaal.inference.model import (
     SourceLocation,
 )
 from skaal.inference.walk import blueprint
+from skaal.permissions import Permission, PermissionSet, PermissionVerb
+from skaal.permissions.infer import infer_permissions
 
 __all__ = [
     "Blueprint",
@@ -29,10 +31,14 @@ __all__ = [
     "Edge",
     "EdgeKind",
     "Overrides",
+    "Permission",
+    "PermissionSet",
+    "PermissionVerb",
     "ResourceKind",
     "SchemaRef",
     "SourceLocation",
     "blueprint",
     "fingerprint_plan",
     "fingerprint_resource",
+    "infer_permissions",
 ]

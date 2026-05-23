@@ -45,6 +45,8 @@ from skaal.inference import (
     blueprint,
 )
 from skaal.module import Module, ModuleExport
+from skaal.permissions import Permission, PermissionSet, PermissionVerb
+from skaal.permissions.infer import infer_permissions
 from skaal.plugins import Plugin, PluginRegistry, load_plugins
 from skaal.schedule import Cron, Every, Schedule, ScheduleContext
 from skaal.secrets import Secret, SecretRegistry
@@ -106,6 +108,9 @@ __all__ = [
     "ModuleExport",
     "Overrides",
     "Page",
+    "Permission",
+    "PermissionSet",
+    "PermissionVerb",
     "Plan",
     "PlanChange",
     "PlanDiff",
@@ -132,6 +137,7 @@ __all__ = [
     "blueprint",
     "connect",
     "expose",
+    "infer_permissions",
     "load_plugins",
     "plan",
     "storage",

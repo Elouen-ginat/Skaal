@@ -18,6 +18,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from skaal.permissions.verbs import PermissionSet
 from skaal.schedule import Schedule
 from skaal.types.compute import ResiliencePolicies
 from skaal.types.storage import SecondaryIndex
@@ -165,6 +166,7 @@ class Overrides(BaseModel):
     trigger: Schedule | None = None
     schedule_timezone: str | None = None
     channel_buffer: int | None = None
+    permissions: PermissionSet = Field(default_factory=PermissionSet)
 
 
 class Edge(BaseModel):
