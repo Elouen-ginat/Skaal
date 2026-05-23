@@ -125,10 +125,11 @@ class SecretsConfig(TargetConfig):
 
 
 class PostgresConfig(TargetConfig):
-    """Defaults for `aws.rds.Instance` Postgres resources."""
+    """Defaults for AWS Postgres resources (`aws.rds.Instance` or Aurora)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    flavor: Literal["rds_instance", "aurora_serverless_v2"] = "rds_instance"
     engine_version: str = "16"
     instance_class: str = "db.t3.micro"
     allocated_storage_gb: int = 20
@@ -137,6 +138,9 @@ class PostgresConfig(TargetConfig):
     publicly_accessible: bool = False
     skip_final_snapshot: bool = True
     manage_master_user_password: bool = False
+    serverless_v2_min_capacity: float = 0.0
+    serverless_v2_max_capacity: float = 1.0
+    serverless_v2_seconds_until_auto_pause: int = 3600
     env_var_prefix: str = "SKAAL_DB_"
 
 

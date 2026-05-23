@@ -24,7 +24,14 @@ pytest.importorskip("pulumi_random")
 # `synthesize_stack` directly so they trigger the import explicitly.
 import skaal.deploy.aws  # noqa: E402, F401
 from skaal import App, Store, Topic  # noqa: E402
-from skaal.binding.model import Environment, LockFile, Plan, PlannedResource, Target  # noqa: E402
+from skaal.binding.model import (  # noqa: E402
+    BackendConfig,
+    Environment,
+    LockFile,
+    Plan,
+    PlannedResource,
+    Target,
+)
 from skaal.deploy import build_artefacts, synthesize_stack  # noqa: E402
 from skaal.errors import SkaalDeployError  # noqa: E402
 
@@ -37,6 +44,7 @@ class _Mocks(pulumi.runtime.Mocks):
         outputs.setdefault("arn", f"arn:aws:mock::{args.name}")
         outputs.setdefault("name", args.name)
         outputs.setdefault("address", f"{args.name}.example.com")
+        outputs.setdefault("endpoint", f"{args.name}.cluster.example.com")
         outputs.setdefault("url", f"https://{args.name}.example.com")
         outputs.setdefault(
             "repository_url", f"123456789012.dkr.ecr.us-east-1.amazonaws.com/{args.name}"
@@ -306,6 +314,58 @@ def test_synth_stack_relational_emits_rds_secret_bundle(tmp_path: Path) -> None:
     assert "RandomPassword" in extra_class_names
     assert "Secret" in extra_class_names
     assert "SecretVersion" in extra_class_names
+    assert any(key.endswith("_SECRET_ARN") for key in result.env_vars)
+
+
+def test_synth_stack_relational_can_use_aurora_serverless_v2(tmp_path: Path) -> None:
+    from sqlmodel import Field
+
+    from skaal import Table
+    from skaal.backends.tokens import Postgres
+
+    app = App("svc")
+
+    @app.storage(kind="relational")
+    class AuroraComments(Table[Postgres], table=True):
+        __tablename__ = "aurora_comments_for_aws_synth"  # type: ignore[assignment]
+
+        id: int | None = Field(default=None, primary_key=True)
+        body: str
+
+    @app.expose()
+    async def list_comments() -> dict[str, str]:
+        return {"status": "ok"}
+
+    env = Environment(
+        name="prod",
+        target=Target.AWS,
+        region="us-east-1",
+        backends={
+            "aws": BackendConfig(
+                options={
+                    "postgres": {
+                        "flavor": "aurora_serverless_v2",
+                        "serverless_v2_min_capacity": 0.0,
+                        "serverless_v2_max_capacity": 1.0,
+                    }
+                }
+            )
+        },
+    )
+    bound = _bound(app, env)
+    build_dir = _build(app, bound, env, tmp_path)
+
+    results = synthesize_stack(bound, env, build_dir)
+    relational_id = next(r for r in results if "AuroraComments" in r)
+    result = results[relational_id]
+
+    assert result.primary.__class__.__name__ == "ClusterInstance"
+    extra_class_names = {resource.__class__.__name__ for resource in result.extras}
+    assert "Cluster" in extra_class_names
+    assert "RandomPassword" in extra_class_names
+    assert "Secret" in extra_class_names
+    assert "SecretVersion" in extra_class_names
+    assert any(key.endswith("_HOST") for key in result.env_vars)
     assert any(key.endswith("_SECRET_ARN") for key in result.env_vars)
 
 

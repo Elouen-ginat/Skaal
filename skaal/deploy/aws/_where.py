@@ -13,6 +13,8 @@ StackMapping = Mapping[str, Any]
 AWS_DYNAMODB_TABLE = "aws:dynamodb/table:Table"
 AWS_S3_BUCKET = "aws:s3/bucketV2:BucketV2"
 AWS_RDS_INSTANCE = "aws:rds/instance:Instance"
+AWS_RDS_CLUSTER = "aws:rds/cluster:Cluster"
+AWS_RDS_CLUSTER_INSTANCE = "aws:rds/clusterInstance:ClusterInstance"
 AWS_ELASTICACHE_REPLICATION_GROUP = "aws:elasticache/replicationGroup:ReplicationGroup"
 AWS_LAMBDA_FUNCTION = "aws:lambda/function:Function"
 AWS_APIGW_API = "aws:apigatewayv2/api:Api"
@@ -51,6 +53,16 @@ def rds_console_url(outputs: StackMapping, region: str | None) -> str:
     return (
         f"https://{actual_region}.console.aws.amazon.com/rds/home"
         f"?region={actual_region}#database:id={quote(identifier)};is-cluster=false"
+    )
+
+
+def rds_cluster_console_url(outputs: StackMapping, region: str | None) -> str:
+    """Return the AWS console URL for an RDS cluster's Pulumi outputs."""
+    actual_region = _aws_region(region)
+    identifier = _find_first_string_value(outputs, "clusterIdentifier", "identifier", "id")
+    return (
+        f"https://{actual_region}.console.aws.amazon.com/rds/home"
+        f"?region={actual_region}#database:id={quote(identifier)};is-cluster=true"
     )
 
 
@@ -131,6 +143,8 @@ AWS_CONSOLE_URLS: dict[str, ConsoleUrlResolver] = {
     AWS_DYNAMODB_TABLE: dynamodb_console_url,
     AWS_S3_BUCKET: s3_console_url,
     AWS_RDS_INSTANCE: rds_console_url,
+    AWS_RDS_CLUSTER: rds_cluster_console_url,
+    AWS_RDS_CLUSTER_INSTANCE: rds_console_url,
     AWS_ELASTICACHE_REPLICATION_GROUP: elasticache_console_url,
     AWS_LAMBDA_FUNCTION: lambda_console_url,
     AWS_APIGW_API: apigw_console_url,
@@ -147,6 +161,8 @@ __all__ = [
     "AWS_ELASTICACHE_REPLICATION_GROUP",
     "AWS_EVENTBRIDGE_RULE",
     "AWS_LAMBDA_FUNCTION",
+    "AWS_RDS_CLUSTER",
+    "AWS_RDS_CLUSTER_INSTANCE",
     "AWS_RDS_INSTANCE",
     "AWS_S3_BUCKET",
     "AWS_SECRETSMANAGER_SECRET",
@@ -158,6 +174,7 @@ __all__ = [
     "elasticache_console_url",
     "eventbridge_console_url",
     "lambda_console_url",
+    "rds_cluster_console_url",
     "rds_console_url",
     "s3_console_url",
     "secret_console_url",
