@@ -1,6 +1,6 @@
-"""`build_artefacts(bound, env, app_spec)` — render templates to disk.
+"""`plan_artefacts(...)` and `build_artefacts(...)` — plan and render deploy artefacts.
 
-`skaal build` produces the per-Lambda `Dockerfile`, `handler.py`,
+`skaal build` groups the deployable resources into artefacts, then renders the per-Lambda `Dockerfile`, `handler.py`,
 `bootstrap.py`, and `pyproject.toml` for each `BoundResource` whose
 backend needs a deploy artefact. The output tree mirrors the bound plan:
 
@@ -18,8 +18,8 @@ The templating step is pure: no Pulumi import, no AWS API access, no
 network. `skaal deploy` consumes the rendered tree.
 
 Every data structure that flows through this module is a pydantic model
-from `skaal.deploy.models` (`BuildContext`, `BuildManifest`,
-`ManifestResourceEntry`). The function is target-agnostic at the entry
+from `skaal.deploy.models` (`ArtefactPlan`, `BuildContext`,
+`BuildManifest`, `ManifestResourceEntry`). The function is target-agnostic at the entry
 point — it dispatches on `Environment.target` to pick the right template
 subdirectory. Phase 4 ships AWS templates only; the GCP tree lands in a
 0.4.x point release (ADR 032 §"Out of scope").
@@ -27,6 +27,7 @@ subdirectory. Phase 4 ships AWS templates only; the GCP tree lands in a
 
 from __future__ import annotations
 
+import hashlib
 import importlib.resources as resources
 import shutil
 from collections.abc import Iterable
@@ -39,6 +40,8 @@ from typing import TYPE_CHECKING, Any
 from skaal.binding.model import Environment, Plan, PlannedResource, Target
 from skaal.deploy._naming import resource_slug
 from skaal.deploy.models import (
+    Artefact,
+    ArtefactPlan,
     BuildContext,
     BuildManifest,
     ManifestResourceEntry,
@@ -66,6 +69,66 @@ _TEMPLATE_OUTPUTS: tuple[tuple[str, str], ...] = (
     ("bootstrap.py.j2", "bootstrap.py"),
     ("pyproject.toml.j2", "pyproject.toml"),
 )
+
+
+def plan_artefacts(
+    bound: Plan,
+    env: Environment,
+    app_spec: AppSpec,
+    *,
+    out_dir: Path | None = None,
+    requirements: Iterable[str] | None = None,
+    python_version: str = "3.11",
+    dev: bool = False,
+) -> ArtefactPlan:
+    """Return the grouped artefact plan for `bound` without rendering files."""
+    resolved_out = (out_dir or Path(".skaal") / "build" / env.name).resolve()
+    target_resources = tuple(_lambda_resources(bound.resources))
+    if not target_resources:
+        raise BuildError(
+            "No Lambda-shaped resources to build. Add at least one "
+            "`@app.function`, `@app.schedule`, `@app.job`, or `app.mount(...)` "
+            "to the app."
+        )
+
+    resolved_requirements = _resolved_requirements(
+        env.target,
+        target_resources,
+        requirements=requirements,
+        dev=dev,
+    )
+    base_image = (
+        None if dev else _published_runtime_image(env.target, python_version, resolved_requirements)
+    )
+
+    artefact_members: dict[str, list[PlannedResource]] = {}
+    bindings: dict[str, str] = {}
+    for resource in target_resources:
+        artefact_id = _artifact_slug_for(resource)
+        artefact_members.setdefault(artefact_id, []).append(resource)
+        bindings[resource.inferred.id] = artefact_id
+
+    artefacts = tuple(
+        Artefact(
+            id=artefact_id,
+            fingerprint=_artefact_fingerprint(
+                bound,
+                env,
+                app_spec,
+                artefact_id=artefact_id,
+                base_image=base_image,
+                requirements=resolved_requirements,
+                python_version=python_version,
+                dev=dev,
+                resources=tuple(resources_in_artefact),
+            ),
+            base_image=base_image,
+            build_context=resolved_out / artefact_id,
+            bound_resources=tuple(resource.inferred.id for resource in resources_in_artefact),
+        )
+        for artefact_id, resources_in_artefact in artefact_members.items()
+    )
+    return ArtefactPlan(artefacts=artefacts, bindings=bindings)
 
 
 def build_artefacts(
@@ -118,25 +181,14 @@ def build_artefacts(
     template_env = _Jinja2(_template_root(env.target))
     resolved_out = (out_dir or Path(".skaal") / "build" / env.name).resolve()
     resolved_out.mkdir(parents=True, exist_ok=True)
-
-    target_resources = tuple(_lambda_resources(bound.resources))
-    if not target_resources:
-        raise BuildError(
-            "No Lambda-shaped resources to build. Add at least one "
-            "`@app.function`, `@app.schedule`, `@app.job`, or `app.mount(...)` "
-            "to the app."
-        )
-
-    resolved_requirements: tuple[str, ...] = (
-        tuple(requirements)
-        if requirements is not None
-        else _default_requirements(env.target, target_resources)
-    )
-    if dev:
-        resolved_requirements = _rewrite_requirements_for_dev(resolved_requirements, env.target)
-
-    base_image = (
-        None if dev else _published_runtime_image(env.target, python_version, resolved_requirements)
+    artefact_plan = plan_artefacts(
+        bound,
+        env,
+        app_spec,
+        out_dir=resolved_out,
+        requirements=requirements,
+        python_version=python_version,
+        dev=dev,
     )
 
     runtime_bindings = RuntimeBindingManifest.from_bound_plan(bound, env)
@@ -145,42 +197,39 @@ def build_artefacts(
 
     user_package_source = _resolve_user_package_dir(app_spec.top_package)
     skaal_source_root = _resolve_skaal_source_root() if dev else None
+    resources_by_id = {resource.inferred.id: resource for resource in bound.resources}
 
     entries: list[ManifestResourceEntry] = []
-    rendered_slugs: set[str] = set()
-    for resource in target_resources:
-        slug = _artifact_slug_for(resource)
-        if slug not in rendered_slugs:
-            resource_dir = resolved_out / slug
-            resource_dir.mkdir(parents=True, exist_ok=True)
-            context = BuildContext(
-                app_name=bound.app,
-                env_name=env.name,
-                target=env.target,
-                user_package=app_spec.top_package,
-                app_target=app_spec.reference,
-                python_version=python_version,
-                resource_id=resource.inferred.id,
-                resource_kind=resource.inferred.kind,
-                resource_bare_name=resource.inferred.source.bare_name,
-                backend=resource.backend,
-                bound_fingerprint=bound.bound_fingerprint,
-                app_fingerprint=bound.app_fingerprint,
-                requirements=resolved_requirements,
-                base_image=base_image,
-                dev_skaal_source=dev,
-            )
-            _render_resource(template_env, context, resource_dir)
-            (resource_dir / "runtime_bindings.json").write_text(
-                runtime_bindings_json,
-                encoding="utf-8",
-            )
-            if user_package_source is not None:
-                _copy_user_package(user_package_source, resource_dir / app_spec.top_package)
-            if skaal_source_root is not None:
-                _copy_skaal_source(skaal_source_root, resource_dir / "_skaal_src")
-            rendered_slugs.add(slug)
-        entries.append(ManifestResourceEntry.for_resource(resource, slug=slug))
+    for artefact in artefact_plan.artefacts:
+        representative = resources_by_id[artefact.bound_resources[0]]
+        context = _build_context_for_artefact(
+            representative,
+            artefact,
+            bound=bound,
+            env=env,
+            app_spec=app_spec,
+            python_version=python_version,
+            requirements=requirements,
+            dev=dev,
+        )
+        artefact.build_context.mkdir(parents=True, exist_ok=True)
+        _render_resource(template_env, context, artefact.build_context)
+        (artefact.build_context / "runtime_bindings.json").write_text(
+            runtime_bindings_json,
+            encoding="utf-8",
+        )
+        if user_package_source is not None:
+            _copy_user_package(user_package_source, artefact.build_context / app_spec.top_package)
+        if skaal_source_root is not None:
+            _copy_skaal_source(skaal_source_root, artefact.build_context / "_skaal_src")
+
+    entries.extend(
+        ManifestResourceEntry.for_resource(
+            resource,
+            slug=artefact_plan.bindings[resource.inferred.id],
+        )
+        for resource in _lambda_resources(bound.resources)
+    )
 
     manifest = BuildManifest(
         app=bound.app,
@@ -201,6 +250,43 @@ def _render_resource(template_env: _Jinja2, context: BuildContext, resource_dir:
     for template_name, output_name in _TEMPLATE_OUTPUTS:
         rendered = template_env.get_template(template_name).render(**render_kwargs)
         (resource_dir / output_name).write_text(rendered, encoding="utf-8")
+
+
+def _build_context_for_artefact(
+    resource: PlannedResource,
+    artefact: Artefact,
+    *,
+    bound: Plan,
+    env: Environment,
+    app_spec: AppSpec,
+    python_version: str,
+    requirements: Iterable[str] | None,
+    dev: bool,
+) -> BuildContext:
+    target_resources = tuple(_lambda_resources(bound.resources))
+    resolved_requirements = _resolved_requirements(
+        env.target,
+        target_resources,
+        requirements=requirements,
+        dev=dev,
+    )
+    return BuildContext(
+        app_name=bound.app,
+        env_name=env.name,
+        target=env.target,
+        user_package=app_spec.top_package,
+        app_target=app_spec.reference,
+        python_version=python_version,
+        resource_id=resource.inferred.id,
+        resource_kind=resource.inferred.kind,
+        resource_bare_name=resource.inferred.source.bare_name,
+        backend=resource.backend,
+        bound_fingerprint=bound.bound_fingerprint,
+        app_fingerprint=bound.app_fingerprint,
+        requirements=resolved_requirements,
+        base_image=artefact.base_image,
+        dev_skaal_source=dev,
+    )
 
 
 def _resolve_user_package_dir(top_package: str) -> Path | None:
@@ -387,6 +473,56 @@ def _default_requirements(
     return (f"skaal[{','.join(extras)}]",)
 
 
+def _resolved_requirements(
+    target: Target,
+    resources: tuple[PlannedResource, ...],
+    *,
+    requirements: Iterable[str] | None,
+    dev: bool,
+) -> tuple[str, ...]:
+    """Resolve the effective dependency set for one build or artefact plan."""
+    resolved_requirements: tuple[str, ...] = (
+        tuple(requirements)
+        if requirements is not None
+        else _default_requirements(target, resources)
+    )
+    if dev:
+        return _rewrite_requirements_for_dev(resolved_requirements, target)
+    return resolved_requirements
+
+
+def _artefact_fingerprint(
+    bound: Plan,
+    env: Environment,
+    app_spec: AppSpec,
+    *,
+    artefact_id: str,
+    base_image: str | None,
+    requirements: tuple[str, ...],
+    python_version: str,
+    dev: bool,
+    resources: tuple[PlannedResource, ...],
+) -> str:
+    """Return a stable fingerprint for one grouped artefact-plan entry."""
+    digest = hashlib.sha256()
+    for part in (
+        bound.app,
+        env.name,
+        env.target.value,
+        app_spec.reference,
+        python_version,
+        artefact_id,
+        base_image or "",
+        "1" if dev else "0",
+        *requirements,
+        *(resource.inferred.id for resource in resources),
+        *(resource.backend for resource in resources),
+    ):
+        digest.update(part.encode("utf-8"))
+        digest.update(b"\0")
+    return digest.hexdigest()[:16]
+
+
 _PUBLISHED_RUNTIME_IMAGE_REGISTRY = "ghcr.io/elouen-ginat/skaal"
 
 
@@ -486,4 +622,4 @@ class _Jinja2:
         return self._env.get_template(name)
 
 
-__all__ = ["build_artefacts"]
+__all__ = ["build_artefacts", "plan_artefacts"]

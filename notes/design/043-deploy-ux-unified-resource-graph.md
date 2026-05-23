@@ -1360,7 +1360,7 @@ Phase numbering continues from ADR 042's Phase 8 (GCP deploy + runtime). Phases 
 
 There is **no cleanup phase** — every phase deletes the legacy surface in the same commit as it introduces the new one. No re-exports, no proxy properties, no deprecation window.
 
-Progress note (2026-05-23): Phase 13 is partially landed on the working branch — published base images (§7.1), shared compute artefact grouping (§7.2), the Aurora Serverless v2 fast path (§7.4), and the opt-in non-regression `session_stack` reuse fixture (§7.5) are in; `ArtefactPlan` + perf-budget coverage (§9) and parallel synth dispatch (§7.3) remain.
+Progress note (2026-05-23): Phase 13 is partially landed on the working branch — published base images (§7.1), shared compute artefact grouping (§7.2), `ArtefactPlan` (§3.7), the Aurora Serverless v2 fast path (§7.4), and the opt-in non-regression `session_stack` reuse fixture (§7.5) are in; perf-budget coverage (§9) and parallel synth dispatch (§7.3) remain.
 
 Phase 9 is a single large PR (high-context, low-risk because no behavioural change). Phase 10 is the first user-visible behavioural change. Phases 11/12/13 layer on top.
 

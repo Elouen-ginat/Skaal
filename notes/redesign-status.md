@@ -7,7 +7,7 @@ This file is the canonical answer to "where are we in the redesign?" It carries 
 
 ## Phase 9+ — Deploy UX overhaul (ADR 043)
 
-- 2026-05-23: ADR 043 is in progress; published runtime base images, shared compute artefact grouping, the Aurora Serverless v2 fast path, and the opt-in `session_stack` reuse fixture are landed, while `ArtefactPlan` and parallel synth dispatch remain open.
+- 2026-05-23: ADR 043 is in progress; published runtime base images, shared compute artefact grouping, the typed `ArtefactPlan` build view, the Aurora Serverless v2 fast path, and the opt-in `session_stack` reuse fixture are landed, while perf-budget coverage and parallel synth dispatch remain open.
 
 ---
 
