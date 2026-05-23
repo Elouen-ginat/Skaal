@@ -7,6 +7,7 @@ just one target when iterating locally:
 - `SKAAL_NONREGRESSION_LOCAL=1`
 - `SKAAL_NONREGRESSION_AWS=1`   (requires AWS creds in the ambient env)
 - `SKAAL_NONREGRESSION_GCP=1`   (requires `GOOGLE_APPLICATION_CREDENTIALS`)
+- `SKAAL_NONREGRESSION_SESSION_REUSE=1` (opt-in session-scoped deploy reuse)
 
 Every test is responsible for tearing down the infrastructure it created.
 The `deployed_stack` context manager wraps the lifecycle so teardown still
@@ -40,6 +41,7 @@ UMBRELLA_GATE = "SKAAL_RUN_NONREGRESSION"
 LOCAL_GATE = "SKAAL_NONREGRESSION_LOCAL"
 AWS_GATE = "SKAAL_NONREGRESSION_AWS"
 GCP_GATE = "SKAAL_NONREGRESSION_GCP"
+SESSION_REUSE_GATE = "SKAAL_NONREGRESSION_SESSION_REUSE"
 DEEP_LEAK_GATE = "SKAAL_NONREGRESSION_DEEP_LEAK_CHECK"
 
 AWS_CRED_HINTS = ("AWS_ACCESS_KEY_ID", "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE")
@@ -108,6 +110,21 @@ class DeployedStack:
     app_name: str
     deploy_stdout: str
     deploy_stderr: str
+
+
+@dataclass(frozen=True)
+class SessionStackSpec:
+    """Session-scoped deploy parameters for the `session_stack` fixture."""
+
+    example: str
+    skaal_toml: str
+    target: str
+    env_name: str = "prod"
+    app_spec: str = "app.app:app"
+    deploy_budget_seconds: int = DEPLOY_BUDGET_SECONDS
+    leak_check: bool = True
+    aws_region: str | None = None
+    gcp_project: str | None = None
 
 
 @dataclass
@@ -559,9 +576,27 @@ def assert_aws_http_status(
     raise AssertionError(f"{message}\n\nRecent CloudWatch logs:\n{debug_dump}")
 
 
+def _coerce_session_stack_spec(value: object) -> SessionStackSpec:
+    """Normalize indirect fixture params into a `SessionStackSpec`."""
+    if isinstance(value, SessionStackSpec):
+        return value
+    if isinstance(value, dict):
+        try:
+            return SessionStackSpec(**value)
+        except TypeError as exc:
+            raise pytest.UsageError(
+                "session_stack received an invalid dict param; expected keys matching "
+                "`SessionStackSpec`."
+            ) from exc
+    raise pytest.UsageError(
+        "session_stack requires indirect parametrization with `SessionStackSpec` "
+        "or a matching `dict[str, object]`."
+    )
+
+
 @contextmanager
-def deployed_stack(
-    tmp_path: Path,
+def _managed_stack(
+    project_dir: Path,
     example: str,
     skaal_toml: str,
     *,
@@ -585,8 +620,7 @@ def deployed_stack(
     maintainer immediately sees what to clean up.
     """
     repo_root = Path(__file__).resolve().parents[2]
-    project_dir = tmp_path / f"{example}_{target}"
-    project_dir.mkdir()
+    project_dir.mkdir(parents=True, exist_ok=True)
     _copy_example(repo_root, example, project_dir, skaal_toml)
 
     app_name = _resolve_app_name(project_dir, app_spec)
@@ -688,6 +722,65 @@ def deployed_stack(
                             f"{report.format()}",
                             pytrace=False,
                         )
+
+
+@contextmanager
+def deployed_stack(
+    tmp_path: Path,
+    example: str,
+    skaal_toml: str,
+    *,
+    env_name: str = "prod",
+    app_spec: str = "app.app:app",
+    target: str,
+    deploy_budget_seconds: int = DEPLOY_BUDGET_SECONDS,
+    leak_check: bool = True,
+    aws_region: str | None = None,
+    gcp_project: str | None = None,
+) -> Iterator[DeployedStack]:
+    project_dir = tmp_path / f"{example}_{target}"
+    with _managed_stack(
+        project_dir,
+        example,
+        skaal_toml,
+        env_name=env_name,
+        app_spec=app_spec,
+        target=target,
+        deploy_budget_seconds=deploy_budget_seconds,
+        leak_check=leak_check,
+        aws_region=aws_region,
+        gcp_project=gcp_project,
+    ) as handle:
+        yield handle
+
+
+@pytest.fixture(scope="session")
+def session_stack(
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[DeployedStack]:
+    """Deploy one stack per session when `SKAAL_NONREGRESSION_SESSION_REUSE=1`."""
+    if not _gate_enabled(SESSION_REUSE_GATE):
+        pytest.skip(
+            f"session-scoped non-regression reuse disabled — set {SESSION_REUSE_GATE}=1 to opt in."
+        )
+
+    spec = _coerce_session_stack_spec(getattr(request, "param", None))
+    project_root = tmp_path_factory.mktemp(f"{spec.example}_{spec.target}_{spec.env_name}_session")
+    project_dir = project_root / "project"
+    with _managed_stack(
+        project_dir,
+        spec.example,
+        spec.skaal_toml,
+        env_name=spec.env_name,
+        app_spec=spec.app_spec,
+        target=spec.target,
+        deploy_budget_seconds=spec.deploy_budget_seconds,
+        leak_check=spec.leak_check,
+        aws_region=spec.aws_region,
+        gcp_project=spec.gcp_project,
+    ) as handle:
+        yield handle
 
 
 _URL_TERMINATOR_RE = re.compile(r"[\s\"',<>]")

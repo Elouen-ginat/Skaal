@@ -8,7 +8,9 @@ import pytest
 from skaal.cli._pulumi import pulumi_backend_url_for_dir
 from tests.nonregression.conftest import (
     DeployedStack,
+    SessionStackSpec,
     _aws_lambda_log_groups_from_resources,
+    _coerce_session_stack_spec,
     _project_pulumi_env,
     _stack_name,
     assert_aws_http_status,
@@ -75,6 +77,23 @@ def test_extracts_lambda_log_groups_from_pulumi_resources() -> None:
         "/aws/lambda/skaal-api",
         "/aws/lambda/skaal-worker",
     ]
+
+
+def test_coerces_session_stack_spec_from_dict() -> None:
+    spec = _coerce_session_stack_spec(
+        {
+            "example": "todo_api",
+            "skaal_toml": '[env.prod]\ntarget = "aws"\nregion = "us-east-1"\n',
+            "target": "aws",
+            "env_name": "prod",
+        }
+    )
+
+    assert spec == SessionStackSpec(
+        example="todo_api",
+        skaal_toml='[env.prod]\ntarget = "aws"\nregion = "us-east-1"\n',
+        target="aws",
+    )
 
 
 def test_failed_aws_http_status_includes_debug_dump(monkeypatch: pytest.MonkeyPatch) -> None:
