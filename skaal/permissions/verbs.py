@@ -10,6 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 def _normalize_target_to_id(value: object) -> str:
     if isinstance(value, str):
         return value
+    inferred = getattr(value, "__skaal_inferred__", None)
+    inferred_id = getattr(inferred, "id", None)
+    if isinstance(inferred_id, str):
+        return inferred_id
     module = getattr(value, "__module__", None)
     qualname = getattr(value, "__qualname__", None)
     if isinstance(module, str) and isinstance(qualname, str):
@@ -60,6 +64,21 @@ class PermissionSet(BaseModel):
             permission.model_copy(update={"source": "inferred"}) for permission in new
         )
         return self.model_copy(update={"permissions": (*self.permissions, *normalized)})
+
+    def with_explicit(self, *new: Permission) -> PermissionSet:
+        normalized = tuple(
+            permission.model_copy(update={"source": "explicit"}) for permission in new
+        )
+        return self.model_copy(update={"permissions": (*self.permissions, *normalized)})
+
+    def without_inferred_targets(self, *targets: object) -> PermissionSet:
+        suppressed = {_normalize_target_to_id(target) for target in targets}
+        kept = tuple(
+            permission
+            for permission in self.permissions
+            if permission.source != "inferred" or permission.target not in suppressed
+        )
+        return self.model_copy(update={"permissions": kept})
 
     def by_target(self) -> Mapping[str, frozenset[PermissionVerb]]:
         grouped: dict[str, set[PermissionVerb]] = {}

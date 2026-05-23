@@ -263,6 +263,11 @@ class Module:
         circuit_breaker: CircuitBreaker | None = ...,
         rate_limit: RateLimit | None = ...,
         bulkhead: Bulkhead | None = ...,
+        reads: tuple[object, ...] | None = ...,
+        writes: tuple[object, ...] | None = ...,
+        invokes: tuple[object, ...] | None = ...,
+        admins: tuple[object, ...] | None = ...,
+        suppress: tuple[object, ...] | None = ...,
         secrets: list[SecretRef] | None = ...,
     ) -> F: ...
 
@@ -275,6 +280,11 @@ class Module:
         circuit_breaker: CircuitBreaker | None = ...,
         rate_limit: RateLimit | None = ...,
         bulkhead: Bulkhead | None = ...,
+        reads: tuple[object, ...] | None = ...,
+        writes: tuple[object, ...] | None = ...,
+        invokes: tuple[object, ...] | None = ...,
+        admins: tuple[object, ...] | None = ...,
+        suppress: tuple[object, ...] | None = ...,
         secrets: list[SecretRef] | None = ...,
     ) -> Callable[[F], F]: ...
 
@@ -286,6 +296,11 @@ class Module:
         circuit_breaker: CircuitBreaker | None = None,
         rate_limit: RateLimit | None = None,
         bulkhead: Bulkhead | None = None,
+        reads: tuple[object, ...] | None = None,
+        writes: tuple[object, ...] | None = None,
+        invokes: tuple[object, ...] | None = None,
+        admins: tuple[object, ...] | None = None,
+        suppress: tuple[object, ...] | None = None,
         secrets: list[SecretRef] | None = None,
     ) -> F | Callable[[F], F]:
         """Register a function with optional resilience policies.
@@ -301,6 +316,11 @@ class Module:
             circuit_breaker=circuit_breaker,
             rate_limit=rate_limit,
             bulkhead=bulkhead,
+            reads=reads,
+            writes=writes,
+            invokes=invokes,
+            admins=admins,
+            suppress=suppress,
         )
 
         def decorator(fn: F) -> F:

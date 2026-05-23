@@ -41,6 +41,7 @@ from skaal.inference.model import (
     SourceLocation,
 )
 from skaal.permissions.infer import infer_permissions
+from skaal.permissions.verbs import Permission, PermissionSet, PermissionVerb
 from skaal.types import SecondaryIndex
 from skaal.types.compute import (
     Bulkhead,
@@ -310,6 +311,11 @@ def expose(
     circuit_breaker: CircuitBreaker | None = None,
     rate_limit: RateLimit | None = None,
     bulkhead: Bulkhead | None = None,
+    reads: tuple[object, ...] | None = None,
+    writes: tuple[object, ...] | None = None,
+    invokes: tuple[object, ...] | None = None,
+    admins: tuple[object, ...] | None = None,
+    suppress: tuple[object, ...] | None = None,
 ) -> Callable[[Callable[P, R]], FunctionRef[P, R]]:
     """Declare a Skaal compute function with optional resilience policies.
 
@@ -330,7 +336,14 @@ def expose(
         import contextlib
 
         overrides = Overrides(
-            permissions=infer_permissions(fn, warn=False),
+            permissions=_merged_permissions(
+                infer_permissions(fn, warn=False),
+                reads=reads,
+                writes=writes,
+                invokes=invokes,
+                admins=admins,
+                suppress=suppress,
+            ),
             resilience=_resilience(
                 retry=retry,
                 circuit_breaker=circuit_breaker,
@@ -349,6 +362,32 @@ def expose(
         return FunctionRef(fn, id=inferred.id, overrides=overrides, inferred=inferred)
 
     return decorator
+
+
+def _merged_permissions(
+    inferred: PermissionSet,
+    *,
+    reads: tuple[object, ...] | None,
+    writes: tuple[object, ...] | None,
+    invokes: tuple[object, ...] | None,
+    admins: tuple[object, ...] | None,
+    suppress: tuple[object, ...] | None,
+) -> PermissionSet:
+    merged = inferred
+    if suppress:
+        merged = merged.without_inferred_targets(*suppress)
+    explicit: list[Permission] = []
+    explicit.extend(_explicit_permission(PermissionVerb.READ, target) for target in reads or ())
+    explicit.extend(_explicit_permission(PermissionVerb.WRITE, target) for target in writes or ())
+    explicit.extend(_explicit_permission(PermissionVerb.INVOKE, target) for target in invokes or ())
+    explicit.extend(_explicit_permission(PermissionVerb.ADMIN, target) for target in admins or ())
+    if explicit:
+        merged = merged.with_explicit(*explicit)
+    return merged
+
+
+def _explicit_permission(verb: PermissionVerb, target: object) -> Permission:
+    return Permission.model_validate({"verb": verb, "target": target, "source": "explicit"})
 
 
 def _resilience(
