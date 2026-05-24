@@ -8,7 +8,6 @@ import pytest
 from pydantic import ValidationError
 
 from skaal.resources import (
-    BackendConfig,
     BlueprintResource,
     Environment,
     EnvOverride,
@@ -41,7 +40,6 @@ def test_environment_round_trips() -> None:
         target=Target.AWS,
         region="eu-west-1",
         overrides={"acme.users:Users": EnvOverride(backend="dynamodb")},
-        backends={"dynamodb": BackendConfig(region="eu-west-1")},
     )
     payload = env.model_dump_json()
     assert Environment.model_validate_json(payload) == env

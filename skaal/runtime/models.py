@@ -7,8 +7,8 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from skaal.deploy._naming import resource_slug_key
-from skaal.deploy.aws._config import AwsConfig
-from skaal.deploy.gcp._config import GcpConfig
+from skaal.deploy.aws._config import AwsEnvConfig
+from skaal.deploy.gcp._config import GcpEnvConfig
 from skaal.resources import Environment, Plan, PlannedResource, ResourceKind, Target
 
 RuntimeOptionValue = str | int | float | bool
@@ -90,10 +90,10 @@ class RuntimeBindingManifest(BaseModel):
         """Emit the runtime wiring contract for deploy-managed primitives."""
         connection_fn: Any
         if env.target is Target.AWS:
-            config: AwsConfig | GcpConfig = _aws_config_for_env(env)
+            config: AwsEnvConfig | GcpEnvConfig = env.aws
             connection_fn = _connection_for_aws_resource
         elif env.target is Target.GCP:
-            config = _gcp_config_for_env(env)
+            config = env.gcp
             connection_fn = _connection_for_gcp_resource
         else:
             msg = (
@@ -122,31 +122,9 @@ class RuntimeBindingManifest(BaseModel):
         return self.model_dump_json(indent=2) + "\n"
 
 
-def _aws_config_for_env(env: Environment) -> AwsConfig:
-    backend_cfg = env.backends.get(Target.AWS.value)
-    if backend_cfg is None or not backend_cfg.options:
-        return AwsConfig()
-    merged = {
-        **AwsConfig().model_dump(),
-        **backend_cfg.options,
-    }
-    return AwsConfig.model_validate(merged)
-
-
-def _gcp_config_for_env(env: Environment) -> GcpConfig:
-    backend_cfg = env.backends.get(Target.GCP.value)
-    if backend_cfg is None or not backend_cfg.options:
-        return GcpConfig()
-    merged = {
-        **GcpConfig().model_dump(),
-        **backend_cfg.options,
-    }
-    return GcpConfig.model_validate(merged)
-
-
 def _binding_for_resource(
     resource: PlannedResource,
-    config: AwsConfig | GcpConfig,
+    config: AwsEnvConfig | GcpEnvConfig,
     connection_fn: Any,
 ) -> RuntimeResourceBinding | None:
     if resource.external:
@@ -165,7 +143,7 @@ def _binding_for_resource(
 
 def _connection_for_aws_resource(
     resource: PlannedResource,
-    config: AwsConfig,
+    config: AwsEnvConfig,
 ) -> BackendConnectionRef | None:
     slug_key = resource_slug_key(resource)
     options = _normalize_options(resource.options)
@@ -243,7 +221,7 @@ def _connection_for_aws_resource(
 
 def _connection_for_gcp_resource(
     resource: PlannedResource,
-    config: GcpConfig,
+    config: GcpEnvConfig,
 ) -> BackendConnectionRef | None:
     slug_key = resource_slug_key(resource)
     options = _normalize_options(resource.options)

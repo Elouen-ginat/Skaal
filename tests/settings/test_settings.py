@@ -1,4 +1,11 @@
-"""Tests for the unified Skaal settings model and source precedence."""
+"""Tests for the unified Skaal settings model and source precedence.
+
+Environments themselves are declared in Python via `app.env(name, ...)` per
+ADR 043 §4, so the legacy TOML loader tests are gone. The settings model
+now carries only project-level defaults, paths, run knobs, and logging
+configuration; these are merged from env vars, dotenv, and the
+`[tool.skaal]` block in `pyproject.toml`.
+"""
 
 from __future__ import annotations
 
@@ -7,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from skaal.binding.environment import load_environments
 from skaal.resources import Target
+from skaal.settings import load_settings, reset_settings_cache
 
 
-def test_pyproject_only_configuration_materializes_environment(
+def test_pyproject_only_configuration_carries_defaults(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -22,57 +29,20 @@ def test_pyproject_only_configuration_materializes_environment(
             app = "examples.counter_api:app"
             default_target = "aws"
             default_environment = "prod"
-
-            [tool.skaal.environments.prod]
-            region = "eu-west-1"
+            default_region = "eu-west-1"
             """
         ).lstrip(),
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
+    reset_settings_cache()
 
-    config = load_environments()
-    env = config.require_environment("prod")
+    config = load_settings()
 
     assert config.app == "examples.counter_api:app"
-    assert env.target is Target.AWS
-    assert env.region == "eu-west-1"
-
-
-def test_pyproject_configuration_overrides_skaal_toml(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    (tmp_path / "pyproject.toml").write_text(
-        textwrap.dedent(
-            """
-            [tool.skaal]
-            default_target = "gcp"
-
-            [tool.skaal.environments.prod]
-            region = "europe-west1"
-            """
-        ).lstrip(),
-        encoding="utf-8",
-    )
-    (tmp_path / "skaal.toml").write_text(
-        textwrap.dedent(
-            """
-            [defaults]
-            target = "aws"
-
-            [env.prod]
-            region = "us-east-1"
-            """
-        ).lstrip(),
-        encoding="utf-8",
-    )
-    monkeypatch.chdir(tmp_path)
-
-    env = load_environments().require_environment("prod")
-
-    assert env.target is Target.GCP
-    assert env.region == "europe-west1"
+    assert config.default_environment == "prod"
+    assert config.default_target is Target.AWS
+    assert config.default_region == "eu-west-1"
 
 
 def test_environment_variables_override_pyproject(
@@ -86,9 +56,6 @@ def test_environment_variables_override_pyproject(
             default_target = "gcp"
             default_environment = "prod"
             app = "examples.counter_api:app"
-
-            [tool.skaal.environments.prod]
-            region = "europe-west1"
             """
         ).lstrip(),
         encoding="utf-8",
@@ -97,34 +64,10 @@ def test_environment_variables_override_pyproject(
     monkeypatch.setenv("SKAAL_DEFAULT_TARGET", "aws")
     monkeypatch.setenv("SKAAL_DEFAULT_ENVIRONMENT", "staging")
     monkeypatch.setenv("SKAAL_APP", "examples.hello_world:app")
-    monkeypatch.setenv("SKAAL_ENVIRONMENTS__staging__region", "us-east-1")
+    reset_settings_cache()
 
-    config = load_environments()
-    env = config.require_environment("staging")
+    config = load_settings()
 
     assert config.app == "examples.hello_world:app"
     assert config.default_environment == "staging"
-    assert env.target is Target.AWS
-    assert env.region == "us-east-1"
-
-
-def test_default_target_synthesizes_baseline_environment(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    (tmp_path / "pyproject.toml").write_text(
-        textwrap.dedent(
-            """
-            [tool.skaal]
-            default_target = "gcp"
-            default_environment = "sandbox"
-            """
-        ).lstrip(),
-        encoding="utf-8",
-    )
-    monkeypatch.chdir(tmp_path)
-
-    envs = load_environments().list_environments()
-
-    assert sorted(envs) == ["sandbox"]
-    assert envs["sandbox"].target is Target.GCP
+    assert config.default_target is Target.AWS

@@ -39,7 +39,8 @@ from skaal.types.compute import ResiliencePolicies
 from skaal.types.storage import SecondaryIndex
 
 if TYPE_CHECKING:
-    from skaal.settings import SkaalSettings
+    from skaal.deploy.aws._config import AwsEnvConfig
+    from skaal.deploy.gcp._config import GcpEnvConfig
 
 
 # ---------------------------------------------------------------------------
@@ -250,21 +251,26 @@ class Target(StrEnum):
     GCP = "gcp"
 
 
-class BackendConfig(BaseModel):
-    """Per-backend env config (project, dataset, emulator, region).
-
-    Slated for deletion in the Phase 9 sweep follow-up; kept here so the
-    staging commit is import-only.
-    """
+class LocalEnvConfig(BaseModel):
+    """Local-runtime knobs (ADR 043 §4.2). Kept for shape symmetry with the
+    cloud env configs."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    region: str | None = None
-    project: str | None = None
-    dataset: str | None = None
-    emulator: str | None = None
-    table_prefix: str | None = None
-    options: dict[str, Any] = {}
+    host: str = "127.0.0.1"
+    port: int = 8000
+
+
+def _default_aws_env_config() -> AwsEnvConfig:
+    from skaal.deploy.aws._config import AwsEnvConfig as _AwsEnvConfig
+
+    return _AwsEnvConfig()
+
+
+def _default_gcp_env_config() -> GcpEnvConfig:
+    from skaal.deploy.gcp._config import GcpEnvConfig as _GcpEnvConfig
+
+    return _GcpEnvConfig()
 
 
 class EnvOverride(BaseModel):
@@ -278,17 +284,26 @@ class EnvOverride(BaseModel):
 
 
 class Environment(BaseModel):
-    """One deployment environment (ADR 028 §6.3, ADR 043 §4)."""
+    """One deployment environment (ADR 028 §6.3, ADR 043 §4).
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    Instantiated in Python next to the App via `app.env("name", **kwargs)`.
+    Every typed sub-model (`AwsEnvConfig`, `GcpEnvConfig`, `LocalEnvConfig`)
+    is reachable via attribute access; IDE autocomplete and type-checking
+    work end to end.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", arbitrary_types_allowed=True)
 
     name: str
     target: Target
     project: str = ""
     region: str | None = None
+    account_id: str | None = None
     overrides: dict[str, EnvOverride] = {}
-    backends: dict[str, BackendConfig] = {}
     identities: dict[str, IdentityOverride] = {}
+    aws: AwsEnvConfig = Field(default_factory=_default_aws_env_config)
+    gcp: GcpEnvConfig = Field(default_factory=_default_gcp_env_config)
+    local: LocalEnvConfig = Field(default_factory=LocalEnvConfig)
 
     @model_validator(mode="after")
     def _require_project_for_cloud_targets(self) -> Environment:
@@ -301,19 +316,17 @@ class Environment(BaseModel):
             )
         return self
 
-    @classmethod
-    def load(cls, name: str = "local", *, path: Path | None = None) -> Environment:
-        """Load one named environment from `skaal.toml`."""
-        from skaal.binding.environment import load_environment
+    def with_(self, **changes: Any) -> Environment:
+        """Return a copy of this `Environment` with the supplied fields replaced.
 
-        return load_environment(name, path=path)
+        Lets a base env be reused across several declared envs:
 
-    @classmethod
-    def load_all(cls, *, path: Path | None = None) -> SkaalSettings:
-        """Load the structured Skaal settings model for environment resolution."""
-        from skaal.binding.environment import load_environments
-
-        return load_environments(path=path)
+            base = Environment(name="base", target=Target.AWS, project="acme",
+                               region="us-east-1")
+            app.envs["prod"] = base.with_(name="prod", project="acme-prod")
+            app.envs["dev"]  = base.with_(name="dev",  project="acme-dev")
+        """
+        return self.model_copy(update=changes)
 
 
 class LockEntry(BaseModel):
@@ -351,7 +364,13 @@ class LockFile(BaseModel):
 
 
 class PlannedResource(BaseModel):
-    """A `BlueprintResource` bound to exactly one concrete backend."""
+    """A `BlueprintResource` bound to exactly one concrete backend.
+
+    ``options`` is enriched at bind time with env-derived values that the
+    runtime adapter needs (e.g. BigQuery project/dataset/location for the
+    local BQ runtime); the deploy synth otherwise reads its config off
+    `ctx.config.<section>` from the env's typed sub-model.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -359,7 +378,6 @@ class PlannedResource(BaseModel):
     backend: str
     region: str | None = None
     options: dict[str, str] = {}
-    backend_config: BackendConfig | None = None
     pinned: bool
     external: bool = False
     external_name: str | None = None

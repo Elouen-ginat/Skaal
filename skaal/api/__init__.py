@@ -100,15 +100,13 @@ def plan(
     target: AppRef,
     *,
     env_name: str = "local",
-    toml_path: Path = Path("skaal.toml"),
     lock_path: Path = Path("skaal.lock"),
 ) -> PlanDiff:
     """Return the lock diff for `target`.
 
     Args:
         target: `module:attribute` reference or live `App` instance.
-        env_name: Environment name from `skaal.toml`.
-        toml_path: Settings file path.
+        env_name: Environment name declared on `app.envs`.
         lock_path: Lock file path.
 
     Returns:
@@ -117,7 +115,6 @@ def plan(
     loaded = load_plan(
         _resolve_app_ref(target),
         env_name,
-        toml_path=toml_path,
         lock_path=lock_path,
     )
     return diff_plan(loaded.bound, LockFile.load(lock_path))
@@ -127,7 +124,6 @@ def resources(
     target: AppRef,
     *,
     env_name: str = "local",
-    toml_path: Path = Path("skaal.toml"),
     lock_path: Path = Path("skaal.lock"),
     out_path: Path | None = None,
 ) -> ResourceMap:
@@ -135,8 +131,7 @@ def resources(
 
     Args:
         target: `module:attribute` reference or live `App` instance.
-        env_name: Environment name from `skaal.toml`.
-        toml_path: Settings file path.
+        env_name: Environment name declared on `app.envs`.
         lock_path: Lock file path.
         out_path: Optional path for the emitted JSON sidecar.
 
@@ -146,7 +141,6 @@ def resources(
     loaded = load_plan(
         _resolve_app_ref(target),
         env_name,
-        toml_path=toml_path,
         lock_path=lock_path,
     )
     resource_map = ResourceMap.for_bound_plan(loaded.bound)
@@ -161,7 +155,6 @@ def find_source(
     target: AppRef,
     *,
     env_name: str = "local",
-    toml_path: Path = Path("skaal.toml"),
     lock_path: Path = Path("skaal.lock"),
 ) -> SourceMatch:
     """Resolve a resource id or log line back to a source location.
@@ -169,8 +162,7 @@ def find_source(
     Args:
         needle: Resource id or log line containing a resource id.
         target: `module:attribute` reference or live `App` instance.
-        env_name: Environment name from `skaal.toml`.
-        toml_path: Settings file path.
+        env_name: Environment name declared on `app.envs`.
         lock_path: Lock file path.
 
     Returns:
@@ -179,7 +171,6 @@ def find_source(
     loaded = load_plan(
         _resolve_app_ref(target),
         env_name,
-        toml_path=toml_path,
         lock_path=lock_path,
     )
     return resolve_trace(needle, loaded.bound)
@@ -190,7 +181,6 @@ def locate(
     target: AppRef,
     *,
     env_name: str = "prod",
-    toml_path: Path = Path("skaal.toml"),
     lock_path: Path = Path("skaal.lock"),
 ) -> Location:
     """Resolve a resource id to its deployed cloud-console URL.
@@ -198,8 +188,7 @@ def locate(
     Args:
         resource_id: Bound resource id to locate.
         target: `module:attribute` reference or live `App` instance.
-        env_name: Environment name from `skaal.toml`.
-        toml_path: Settings file path.
+        env_name: Environment name declared on `app.envs`.
         lock_path: Lock file path.
 
     Returns:
@@ -210,7 +199,6 @@ def locate(
     loaded = load_plan(
         _resolve_app_ref(target),
         env_name,
-        toml_path=toml_path,
         lock_path=lock_path,
     )
     return resolve_where(resource_id, loaded.bound, loaded.env)

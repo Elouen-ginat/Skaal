@@ -60,22 +60,20 @@ def test_aws_target_default_config_is_typed() -> None:
 
 
 def test_aws_target_config_overlays_env_options() -> None:
-    """TOML overrides on `env.backends["aws"].options` flow into the config."""
-    from skaal.resources import BackendConfig, Environment
+    """The typed `Environment.aws` config flows through `config_for(env)`."""
+    from skaal.deploy.aws import AwsEnvConfig
+    from skaal.deploy.aws._config import LambdaConfig, PostgresConfig
+    from skaal.resources import Environment
 
     env = Environment(
         project="test",
         name="prod",
         target=Target.AWS,
         region="us-east-1",
-        backends={
-            "aws": BackendConfig(
-                options={
-                    "lambda_defaults": {"memory_mb": 2048, "timeout_s": 60},
-                    "postgres": {"instance_class": "db.t3.medium"},
-                }
-            )
-        },
+        aws=AwsEnvConfig(
+            lambda_defaults=LambdaConfig(memory_mb=2048, timeout_s=60),
+            postgres=PostgresConfig(instance_class="db.t3.medium"),
+        ),
     )
     cfg = TARGET.config_for(env)
     assert isinstance(cfg, AwsConfig)

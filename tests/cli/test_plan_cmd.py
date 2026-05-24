@@ -29,6 +29,10 @@ def _make_fixture_app_source(app_name: str = "plan-fixture") -> str:
         @app.storage()
         class Sessions(Store[dict]):
             pass
+
+
+        app.env("local", target="local")
+        app.env("dev", target="local", region="eu-west-1")
         """
     )
 
@@ -151,19 +155,6 @@ def test_plan_uses_pyproject_app_and_default_environment(
         ).lstrip(),
         encoding="utf-8",
     )
-    (tmp_path / "skaal.toml").write_text(
-        textwrap.dedent(
-            """
-            [defaults]
-            target = "local"
-
-            [env.dev]
-            region = "eu-west-1"
-            """
-        ).lstrip(),
-        encoding="utf-8",
-    )
-
     result = runner.invoke(app, ["plan"])
 
     assert result.exit_code == 0, result.output

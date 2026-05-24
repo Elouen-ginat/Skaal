@@ -21,7 +21,6 @@ from skaal.binding.registry import (
     tokens_for,
 )
 from skaal.resources import (
-    BackendConfig,
     Environment,
     EnvOverride,
     LockEntry,
@@ -35,7 +34,6 @@ __all__ = [
     "DEFAULTS",
     "REGISTRY",
     "BackendCapabilities",
-    "BackendConfig",
     "BackendSpec",
     "EnvOverride",
     "Environment",

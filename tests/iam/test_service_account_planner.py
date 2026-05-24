@@ -12,11 +12,11 @@ pulumi = pytest.importorskip("pulumi")
 pytest.importorskip("pulumi_gcp")
 
 from skaal.deploy._protocol import SynthContext, SynthResult  # noqa: E402
-from skaal.deploy.gcp._config import GcpConfig  # noqa: E402
+from skaal.deploy.gcp import GcpEnvConfig  # noqa: E402
+from skaal.deploy.gcp._config import GcpConfig, IamConfig  # noqa: E402
 from skaal.iam import RuntimeIdentity, service_account_for  # noqa: E402
 from skaal.permissions import Permission, PermissionSet, PermissionVerb  # noqa: E402
 from skaal.resources import (  # noqa: E402  # noqa: E402
-    BackendConfig,
     BlueprintResource,
     Environment,
     Overrides,
@@ -76,17 +76,16 @@ def _context(
     peers: dict[str, SynthResult] | None = None,
     options: dict[str, Any] | None = None,
 ) -> SynthContext[GcpConfig]:
+    base_iam = {"iam": {"provision_service_account": True}}
+    gcp_kwargs = options or base_iam
     env = Environment(
-        project="test",
+        project="test-project",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={
-            "gcp": BackendConfig(
-                project="test-project",
-                options=options or {"iam": {"provision_service_account": True}},
-            )
-        },
+        gcp=GcpEnvConfig.model_validate(gcp_kwargs)
+        if options is not None
+        else GcpEnvConfig(iam=IamConfig(provision_service_account=True)),
     )
     return SynthContext(
         bound=plan,
@@ -95,7 +94,7 @@ def _context(
         build_dir=Path("."),
         resource_slug="handler-12345678",
         peers=peers or {},
-        config=GcpConfig.model_validate(options or {"iam": {"provision_service_account": True}}),
+        config=GcpConfig.model_validate(gcp_kwargs),
     )
 
 

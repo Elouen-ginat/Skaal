@@ -15,7 +15,6 @@ from skaal.app import App
 from skaal.backends._base import Backend
 from skaal.binding import (
     BackendCapabilities,
-    BackendConfig,
     BackendSpec,
     Environment,
     EnvOverride,
@@ -101,7 +100,6 @@ __all__ = [
     "ArtefactPlan",
     "Backend",
     "BackendCapabilities",
-    "BackendConfig",
     "BackendSpec",
     "BackendWiring",
     "BeforeInvocation",

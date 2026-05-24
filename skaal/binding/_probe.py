@@ -28,14 +28,11 @@ if TYPE_CHECKING:
 def resolve_gcp_project(env: Environment | None) -> str | None:
     """Return the active GCP project id.
 
-    Looks first at ``[env.<name>.backends.gcp].project`` on the given
-    `Environment`, then falls back to the ``GOOGLE_CLOUD_PROJECT`` and
-    ``GCP_PROJECT`` env vars.
+    Looks first at `Environment.project`, then falls back to the
+    ``GOOGLE_CLOUD_PROJECT`` and ``GCP_PROJECT`` env vars.
     """
-    if env is not None:
-        gcp_backend = env.backends.get("gcp")
-        if gcp_backend is not None and gcp_backend.project:
-            return gcp_backend.project
+    if env is not None and env.project:
+        return env.project
     return os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("GCP_PROJECT")
 
 

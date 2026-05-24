@@ -35,13 +35,13 @@ from skaal.errors import (
     TypePinViolation,
 )
 from skaal.resources import (
-    BackendConfig,
     Blueprint,
     BlueprintResource,
     Environment,
     LockFile,
     Plan,
     PlannedResource,
+    Target,
 )
 
 
@@ -161,18 +161,38 @@ def _build(
 ) -> PlannedResource:
     external = res.overrides.external
     external_name = res.overrides.external_name
-    backend_config: BackendConfig | None
-    if external and external_name is not None:
-        backend_config = env.backends.get(external_name) or env.backends.get(entry.token_class.name)
-    else:
-        backend_config = env.backends.get(entry.token_class.name)
     return PlannedResource(
         inferred=res,
         backend=entry.token_class.name,
         region=region if region is not None else env.region,
-        options=dict(options or {}),
-        backend_config=backend_config,
+        options=_enrich_options(entry.token_class.name, env, options),
         pinned=pinned,
         external=external,
         external_name=external_name,
     )
+
+
+def _enrich_options(
+    backend_name: str,
+    env: Environment,
+    options: dict[str, str] | None,
+) -> dict[str, str]:
+    """Carry env-level typed config into runtime options.
+
+    The deploy synth reads its config off `env.aws` / `env.gcp` directly,
+    but the local runtime adapter receives only the bound resource. For
+    backends whose local runtime needs project / dataset / location
+    pins (BigQuery today), copy those values into ``options`` so the
+    runtime factory can read them from one place.
+    """
+    out: dict[str, str] = dict(options or {})
+    if backend_name == "bigquery" and env.target in (Target.GCP, Target.LOCAL):
+        bq = env.gcp.bigquery
+        project = bq.project or env.project
+        if project:
+            out.setdefault("project", project)
+        if bq.dataset:
+            out.setdefault("dataset", bq.dataset)
+        if bq.location:
+            out.setdefault("location", bq.location)
+    return out

@@ -1,27 +1,22 @@
-"""Typed configuration for the GCP deploy target (ADR 042).
+"""Typed configuration for the GCP deploy target (ADR 042, ADR 043 §4.2).
 
-Mirrors `skaal.deploy.aws._config.AwsConfig`: every numeric / string default
-the GCP synth modules apply lives in one of the pydantic models below.
-``GcpConfig.from_env(env)`` overlays
-``env.backends["gcp"].options.<section>`` from `skaal.toml` on top.
+Mirrors `skaal.deploy.aws._config.AwsEnvConfig`: every numeric / string
+default the GCP synth modules apply lives in one of the pydantic models
+below. Users compose `GcpEnvConfig` inline on `app.env(...)`:
 
-Example `skaal.toml` overlay:
+```python
+from skaal.deploy.gcp import BigQueryConfig, CloudRunConfig, GcpEnvConfig
 
-```toml
-[env.prod]
-target = "gcp"
-region = "us-central1"
-
-[env.prod.backends.gcp]
-project = "acme-prod"
-
-[env.prod.backends.gcp.options.cloud_run_defaults]
-memory = "1Gi"
-timeout_s = 600
-max_instances = 50
-
-[env.prod.backends.gcp.options.bigquery]
-location = "EU"
+app.env(
+    "prod",
+    target="gcp",
+    project="acme-prod",
+    region="us-central1",
+    gcp=GcpEnvConfig(
+        cloud_run=CloudRunConfig(memory="1Gi", timeout_s=600, max_instances=50),
+        bigquery=BigQueryConfig(location="EU"),
+    ),
+)
 ```
 """
 
@@ -154,12 +149,21 @@ class PostgresConfig(TargetConfig):
 
 
 class BigQueryConfig(TargetConfig):
-    """Defaults for `gcp.bigquery.Dataset` / `Table` resources."""
+    """Defaults for `gcp.bigquery.Dataset` / `Table` resources.
+
+    `dataset` and `project` are env-level overrides — they pin the dataset
+    name and project used by the local BigQuery runtime adapter when an
+    app pins a `Table[BigQuery]` and runs against real BigQuery from a
+    `local` target. On `gcp` deploys, dataset names are derived from
+    `ctx.resource_slug` and project flows from `Environment.project`.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     location: str = "US"
     delete_contents_on_destroy: bool = True
+    dataset: str = ""
+    project: str = ""
     env_var_prefix: str = "SKAAL_BQ_"
     env_var_dataset_suffix: str = "_DATASET"
     env_var_project_suffix: str = "_PROJECT"
@@ -188,12 +192,11 @@ class CloudTasksConfig(TargetConfig):
     env_var_queue_suffix: str = "_QUEUE"
 
 
-class GcpConfig(TargetConfig):
-    """Aggregated GCP target config — every sub-config is TOML-overrideable.
+class GcpEnvConfig(TargetConfig):
+    """Aggregated GCP env config — every sub-config is a typed pydantic model.
 
-    Constructed once per `Environment` via
-    `GcpTarget.config_for(env) → GcpConfig.from_env(env)`; synth functions
-    read fields off `ctx.config.<section>`.
+    Constructed once per `Environment` via `Environment.gcp`; synth
+    functions read fields off `ctx.config.<section>`.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -213,6 +216,9 @@ class GcpConfig(TargetConfig):
     cloud_tasks: CloudTasksConfig = CloudTasksConfig()
 
 
+GcpConfig = GcpEnvConfig
+
+
 __all__ = [
     "ArtifactRegistryConfig",
     "BigQueryConfig",
@@ -223,6 +229,7 @@ __all__ = [
     "CloudTasksConfig",
     "FirestoreConfig",
     "GcpConfig",
+    "GcpEnvConfig",
     "GcsConfig",
     "IamConfig",
     "PostgresConfig",

@@ -4,16 +4,15 @@ from __future__ import annotations
 
 from skaal import App, BlobStore, Store
 from skaal.preflight.api_requirements import compute_requirements
-from skaal.resources import BackendConfig, Environment, LockFile, Target
+from skaal.resources import Environment, LockFile, Target
 
 
 def _gcp_env() -> Environment:
     return Environment(
-        project="test",
+        project="acme-prod",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={"gcp": BackendConfig(project="acme-prod")},
     )
 
 

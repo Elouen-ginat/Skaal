@@ -1,29 +1,22 @@
-"""Typed configuration for the AWS deploy target.
+"""Typed configuration for the AWS deploy target (ADR 043 §4.2).
 
 Every numeric / string default the AWS synth modules apply lives in one
-of the pydantic models below. The aggregating `AwsConfig` exposes the
-full tree, and `AwsConfig.from_env(env)` overlays values from
-``env.backends["aws"].options`` in ``skaal.toml`` — that is the canonical
-way for users to override defaults without touching `skaal/` source.
+of the pydantic models below. The aggregating `AwsEnvConfig` exposes the
+full tree to the user via `Environment.aws`:
 
-Example ``skaal.toml`` overlay:
+```python
+from skaal.deploy.aws import AwsEnvConfig, LambdaConfig, PostgresConfig
 
-```toml
-[env.prod]
-target = "aws"
-region = "us-east-1"
-
-[env.prod.backends.aws.options.lambda_defaults]
-memory_mb = 1024
-timeout_s = 60
-log_retention_days = 30
-
-[env.prod.backends.aws.options.postgres]
-instance_class = "db.t3.medium"
-allocated_storage_gb = 100
-
-[env.prod.backends.aws.options.iam.policies]
-dynamodb = "arn:aws:iam::123456789:policy/SkaalDynamoDBRestricted"
+app.env(
+    "prod",
+    target="aws",
+    project="acme",
+    region="us-east-1",
+    aws=AwsEnvConfig(
+        lambda_=LambdaConfig(memory_mb=1024, timeout_s=60, log_retention_days=30),
+        postgres=PostgresConfig(instance_class="db.t3.medium"),
+    ),
+)
 ```
 
 Synth modules read these fields off `ctx.config.<section>`; there are no
@@ -191,12 +184,11 @@ class EventBridgeConfig(TargetConfig):
     fallback_schedule_expression: str = "rate(1 day)"
 
 
-class AwsConfig(TargetConfig):
-    """Aggregated AWS target config — every sub-config is overrideable via TOML.
+class AwsEnvConfig(TargetConfig):
+    """Aggregated AWS env config — every sub-config is a typed pydantic model.
 
-    Constructed once per `Environment` via
-    `AwsTarget.config_for(env) → AwsConfig.from_env(env)`; synth functions
-    read fields off `ctx.config.<section>`.
+    Constructed once per `Environment` via `Environment.aws`; synth
+    functions read fields off `ctx.config.<section>`.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -214,9 +206,13 @@ class AwsConfig(TargetConfig):
     eventbridge: EventBridgeConfig = EventBridgeConfig()
 
 
+AwsConfig = AwsEnvConfig
+
+
 __all__ = [
     "ApiGatewayConfig",
     "AwsConfig",
+    "AwsEnvConfig",
     "DynamoDBConfig",
     "EcrConfig",
     "EventBridgeConfig",

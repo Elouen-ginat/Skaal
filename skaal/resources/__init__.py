@@ -26,13 +26,13 @@ from skaal.resources._identifiers import (
     _normalize_target_to_id,
 )
 from skaal.resources._models import (
-    BackendConfig,
     Blueprint,
     BlueprintResource,
     Edge,
     EdgeKind,
     Environment,
     EnvOverride,
+    LocalEnvConfig,
     LockEntry,
     LockFile,
     Overrides,
@@ -62,6 +62,28 @@ Resource = BlueprintResource
 BoundResource = PlannedResource
 BoundPlan = Plan
 
+
+def _rebuild_environment_with_typed_configs() -> None:
+    """Rebuild `Environment` after the deploy-side env configs are importable.
+
+    `Environment` declares `aws: AwsEnvConfig` and `gcp: GcpEnvConfig` as
+    forward refs (the eager imports would cycle through `skaal.deploy.__init__`).
+    This helper imports the leaf modules without triggering the deploy
+    registry, then asks pydantic to resolve the refs.
+    """
+    from skaal.deploy.aws._config import AwsEnvConfig
+    from skaal.deploy.gcp._config import GcpEnvConfig
+
+    Environment.model_rebuild(
+        _types_namespace={
+            "AwsEnvConfig": AwsEnvConfig,
+            "GcpEnvConfig": GcpEnvConfig,
+        }
+    )
+
+
+_rebuild_environment_with_typed_configs()
+
 __all__ = [
     "COMPUTE_KINDS",
     "STORAGE_KINDS",
@@ -69,7 +91,6 @@ __all__ = [
     "ApiRequirementSet",
     "Artefact",
     "ArtefactPlan",
-    "BackendConfig",
     "BackendWiring",
     "Blueprint",
     "BlueprintResource",
@@ -83,6 +104,7 @@ __all__ = [
     "Environment",
     "GcpRoleSpec",
     "IamAction",
+    "LocalEnvConfig",
     "LockEntry",
     "LockFile",
     "Overrides",

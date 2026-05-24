@@ -15,7 +15,9 @@ pytest.importorskip("pulumi_docker")
 import skaal.deploy.gcp  # noqa: E402, F401
 from skaal import App, BlobStore  # noqa: E402
 from skaal.deploy import build_artefacts, synthesize_stack  # noqa: E402
-from skaal.resources import BackendConfig, Environment, LockFile, Target  # noqa: E402
+from skaal.deploy.gcp import GcpEnvConfig  # noqa: E402
+from skaal.deploy.gcp._config import IamConfig  # noqa: E402
+from skaal.resources import Environment, LockFile, Target  # noqa: E402
 
 
 class _Mocks(pulumi.runtime.Mocks):
@@ -47,16 +49,11 @@ def _mocks() -> None:
 
 def _env() -> Environment:
     return Environment(
-        project="test",
+        project="test-project",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={
-            "gcp": BackendConfig(
-                project="test-project",
-                options={"iam": {"provision_service_account": True}},
-            )
-        },
+        gcp=GcpEnvConfig(iam=IamConfig(provision_service_account=True)),
     )
 
 

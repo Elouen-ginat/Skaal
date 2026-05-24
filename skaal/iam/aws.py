@@ -158,9 +158,7 @@ def _policy_document(
 
 
 def _account_id(ctx: SynthContext[AwsConfig]) -> str:
-    backend = ctx.env.backends.get("aws")
-    value = backend.options.get("account_id") if backend is not None else None
-    return str(value) if value is not None else "123456789012"
+    return ctx.env.account_id or "123456789012"
 
 
 def _resource_name_for(resource: PlannedResource) -> str:

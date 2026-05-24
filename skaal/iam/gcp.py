@@ -123,8 +123,7 @@ def service_account_for(
 
 
 def _project_id(ctx: SynthContext[GcpConfig]) -> str:
-    backend = ctx.env.backends.get("gcp")
-    return (backend.project if backend is not None else None) or ""
+    return ctx.env.project or ""
 
 
 def _resource_binding(

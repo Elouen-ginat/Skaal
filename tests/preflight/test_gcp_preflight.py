@@ -25,7 +25,7 @@ from skaal.preflight.gcp import (
     gcp_required_services,
     preflight_gcp_target,
 )
-from skaal.resources import BackendConfig, Environment, LockFile, Target
+from skaal.resources import Environment, LockFile, Target
 
 # ── Fixtures ───────────────────────────────────────────────────────────────
 
@@ -43,11 +43,10 @@ def _gcp_preflight_app() -> tuple[Any, Any]:
         return {"hello": name}
 
     env = Environment(
-        project="test",
+        project="acme-prod",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={"gcp": BackendConfig(project="acme-prod")},
     )
     bound = app.plan(env, lock=LockFile())
     return bound, env
@@ -56,20 +55,12 @@ def _gcp_preflight_app() -> tuple[Any, Any]:
 # ── `preflight_gcp_target` ─────────────────────────────────────────────────
 
 
-def test_preflight_gcp_requires_project(monkeypatch: pytest.MonkeyPatch) -> None:
-    app = App("deploy-fixture")
+def test_environment_requires_project_for_gcp_target() -> None:
+    """`Environment.project` is required for cloud targets (ADR 043 §3)."""
+    import pydantic
 
-    @app.expose()
-    async def greet(name: str) -> dict[str, str]:
-        return {"hello": name}
-
-    env = Environment(project="test", name="prod", target=Target.GCP, region="us-central1")
-    bound = app.plan(env, lock=LockFile())
-    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
-    monkeypatch.delenv("GCP_PROJECT", raising=False)
-
-    with pytest.raises(SkaalDeployError, match="project id"):
-        preflight_gcp_target(bound, env)
+    with pytest.raises(pydantic.ValidationError, match="project"):
+        Environment(name="prod", target=Target.GCP, region="us-central1", project="")
 
 
 def test_preflight_gcp_auto_enables_missing_services(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -136,11 +127,10 @@ def test_gcp_required_services_include_cloud_run_and_firestore() -> None:
         return {"hello": name}
 
     env = Environment(
-        project="test",
+        project="acme-prod",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={"gcp": BackendConfig(project="acme-prod")},
     )
     bound = app.plan(env, lock=LockFile())
 
@@ -366,11 +356,10 @@ def test_ensure_docker_artifact_registry_auth_writes_adc_token_and_drops_gcloud_
     )
 
     env = Environment(
-        project="test",
+        project="acme-prod",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={"gcp": BackendConfig(project="acme-prod")},
     )
 
     gcp_preflight._ensure_docker_artifact_registry_auth(env)
@@ -398,11 +387,10 @@ def test_ensure_docker_artifact_registry_auth_rejects_invalid_docker_config(
     )
 
     env = Environment(
-        project="test",
+        project="acme-prod",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={"gcp": BackendConfig(project="acme-prod")},
     )
 
     with pytest.raises(SkaalDeployError, match="Could not parse Docker config"):

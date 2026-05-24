@@ -56,14 +56,11 @@ def _mocks() -> None:
 
 
 def _gcp_env() -> Environment:
-    from skaal.resources import BackendConfig
-
     return Environment(
-        project="test",
+        project="test-project",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={"gcp": BackendConfig(project="test-project")},
     )
 
 

@@ -33,20 +33,12 @@ _FIXTURE = textwrap.dedent(
     @app.expose()
     async def greet(name: str) -> dict[str, str]:
         return {"hello": name}
+
+
+    app.env("local", target="local")
+    app.env("prod", target="aws", project="api-fixture", region="us-east-1")
     """
 )
-
-
-_SKAAL_TOML = textwrap.dedent(
-    """
-    [env.local]
-    target = "local"
-
-    [env.prod]
-    target = "aws"
-    region = "us-east-1"
-    """
-).lstrip()
 
 
 @pytest.fixture
@@ -55,7 +47,6 @@ def fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, A
     pkg_dir.mkdir()
     (pkg_dir / "__init__.py").write_text("")
     (pkg_dir / "app.py").write_text(_FIXTURE)
-    (tmp_path / "skaal.toml").write_text(_SKAAL_TOML)
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.chdir(tmp_path)
     sys.modules.pop("api_fixture_pkg", None)
@@ -116,6 +107,10 @@ def test_diff_bound_plans_reports_structural_changes(
             @app.storage()
             class Tokens(Store[dict]):
                 pass
+
+
+            app.env("local", target="local")
+            app.env("prod", target="aws", project="api-fixture", region="us-east-1")
             """
         )
     )

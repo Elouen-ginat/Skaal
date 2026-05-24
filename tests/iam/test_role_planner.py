@@ -18,7 +18,6 @@ from skaal.deploy.aws._config import AwsConfig  # noqa: E402
 from skaal.iam import RuntimeIdentity, iam_role_for  # noqa: E402
 from skaal.permissions import Permission, PermissionSet, PermissionVerb  # noqa: E402
 from skaal.resources import (  # noqa: E402  # noqa: E402
-    BackendConfig,
     BlueprintResource,
     Environment,
     Overrides,
@@ -74,7 +73,7 @@ def _context(plan: Plan, resource: PlannedResource) -> SynthContext[AwsConfig]:
         name="prod",
         target=Target.AWS,
         region="us-east-1",
-        backends={"aws": BackendConfig(options={"account_id": "123456789012"})},
+        account_id="123456789012",
     )
     return SynthContext(
         bound=plan,

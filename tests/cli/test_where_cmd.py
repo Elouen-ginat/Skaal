@@ -26,6 +26,9 @@ _FIXTURE = textwrap.dedent(
     @app.storage()
     class Sessions(Store[dict]):
         pass
+
+
+    app.env("prod", target="aws", project="where-fixture", region="us-east-1")
     """
 )
 
@@ -36,10 +39,6 @@ def fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     pkg_dir.mkdir()
     (pkg_dir / "__init__.py").write_text("")
     (pkg_dir / "app.py").write_text(_FIXTURE)
-    (tmp_path / "skaal.toml").write_text(
-        "[env.prod]\ntarget = 'aws'\nregion = 'us-east-1'\n",
-        encoding="utf-8",
-    )
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.chdir(tmp_path)
     sys.modules.pop("where_fixture_pkg", None)

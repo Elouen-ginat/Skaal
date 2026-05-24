@@ -25,7 +25,19 @@ from threading import Lock
 from typing import TYPE_CHECKING
 
 from skaal.deploy._registry import register_target
-from skaal.deploy.aws._config import AwsConfig
+from skaal.deploy.aws._config import (
+    ApiGatewayConfig,
+    AwsConfig,
+    AwsEnvConfig,
+    DynamoDBConfig,
+    EcrConfig,
+    EventBridgeConfig,
+    LambdaConfig,
+    PostgresConfig,
+    RedisConfig,
+    S3Config,
+    SqsConfig,
+)
 from skaal.deploy.aws._target import AwsTarget
 
 if TYPE_CHECKING:
@@ -86,4 +98,18 @@ TARGET = _LazyAwsTarget()
 register_target(TARGET)
 
 
-__all__ = ["TARGET", "AwsConfig", "AwsTarget"]
+__all__ = [
+    "TARGET",
+    "ApiGatewayConfig",
+    "AwsConfig",
+    "AwsEnvConfig",
+    "AwsTarget",
+    "DynamoDBConfig",
+    "EcrConfig",
+    "EventBridgeConfig",
+    "LambdaConfig",
+    "PostgresConfig",
+    "RedisConfig",
+    "S3Config",
+    "SqsConfig",
+]

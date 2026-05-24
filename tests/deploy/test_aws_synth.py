@@ -27,9 +27,10 @@ import skaal.deploy.aws  # noqa: E402, F401
 from skaal import App, Store, Topic  # noqa: E402
 from skaal.deploy import build_artefacts, synthesize_stack  # noqa: E402
 from skaal.deploy._naming import resource_slug  # noqa: E402
+from skaal.deploy.aws import AwsEnvConfig  # noqa: E402
+from skaal.deploy.aws._config import PostgresConfig  # noqa: E402
 from skaal.errors import SkaalDeployError  # noqa: E402
 from skaal.resources import (  # noqa: E402
-    BackendConfig,
     Environment,
     LockFile,
     Plan,
@@ -427,17 +428,13 @@ def test_synth_stack_relational_can_use_aurora_serverless_v2(tmp_path: Path) -> 
         name="prod",
         target=Target.AWS,
         region="us-east-1",
-        backends={
-            "aws": BackendConfig(
-                options={
-                    "postgres": {
-                        "flavor": "aurora_serverless_v2",
-                        "serverless_v2_min_capacity": 0.0,
-                        "serverless_v2_max_capacity": 1.0,
-                    }
-                }
+        aws=AwsEnvConfig(
+            postgres=PostgresConfig(
+                flavor="aurora_serverless_v2",
+                serverless_v2_min_capacity=0.0,
+                serverless_v2_max_capacity=1.0,
             )
-        },
+        ),
     )
     bound = _bound(app, env)
     build_dir = _build(app, bound, env, tmp_path)

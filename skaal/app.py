@@ -117,15 +117,13 @@ class App(Module):
         self,
         env: str | Environment = "local",
         *,
-        toml_path: Path = Path("skaal.toml"),
         lock_path: Path = Path("skaal.lock"),
         lock: LockFile | None = None,
     ) -> Plan:
         """Return the deployment `Plan` for this app.
 
         Args:
-            env: Environment name from `skaal.toml`, or a pre-loaded `Environment`.
-            toml_path: Optional path to `skaal.toml` when ``env`` is a name.
+            env: Environment name from `app.envs`, or a pre-loaded `Environment`.
             lock_path: Path to `skaal.lock` when ``lock`` is not supplied.
             lock: Optional pre-loaded `LockFile`.
 
@@ -135,13 +133,22 @@ class App(Module):
         from skaal.binding import Environment as LoadedEnvironment
         from skaal.binding import LockFile as LoadedLockFile
         from skaal.binding import plan as build_plan
+        from skaal.errors import SkaalConfigError
 
         if isinstance(env, LoadedEnvironment):
             environment = env
         elif env in self.envs:
             environment = self.envs[env]
+        elif env == "local":
+            from skaal.binding import Target
+
+            environment = LoadedEnvironment(name="local", target=Target.LOCAL)
         else:
-            environment = LoadedEnvironment.load(env, path=toml_path)
+            valid = ", ".join(sorted(self.envs)) or "(none)"
+            raise SkaalConfigError(
+                f"environment {env!r} not declared on app {self.name!r}. "
+                f"Defined: {valid}. Declare it with app.env({env!r}, target=..., ...)."
+            )
         resolved_lock = lock if lock is not None else LoadedLockFile.load(lock_path)
         return build_plan(self.blueprint(), environment, resolved_lock)
 
@@ -165,8 +172,8 @@ class App(Module):
         Constructs an `Environment` with `name=name` and the supplied
         kwargs, stores it under `app.envs[name]`, and returns it. The
         IDE sees every typed sub-field on `Environment` so users get
-        autocomplete on `target=`, `project=`, `region=`, `overrides=`,
-        `backends=`, `identities=`.
+        autocomplete on `target=`, `project=`, `region=`, `aws=`,
+        `gcp=`, `overrides=`, `identities=`.
 
         Example:
 

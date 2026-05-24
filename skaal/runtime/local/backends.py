@@ -52,30 +52,22 @@ def build_in_process_channel(context: RuntimeBackendFactoryContext) -> Any:
 def build_bigquery_relational(context: RuntimeBackendFactoryContext) -> Any:
     """Construct a `BigQueryBackend` for a locally-running app pinned to BigQuery.
 
-    Reads connection details from `[env.local.backends.bigquery]` in
-    `skaal.toml` (project + dataset + optional location). The pin flows in
-    via `BackendConfig` on the planned resource; falling back to per-env
-    overrides keeps `skaal run` against real BigQuery one TOML edit away.
+    Reads `project` / `dataset` / `location` from the planned resource's
+    ``options``; the bind layer enriches these from the env's typed
+    `gcp.bigquery` config (ADR 043 §4.2) so a single `app.env(...)` call
+    is enough to point `skaal run` at real BigQuery.
     """
     from skaal.backends.implementations.data import BigQueryBackend
 
     bound = require_planned_resource(context)
-    project = ""
-    dataset = ""
-    location = "US"
-    if bound.backend_config is not None:
-        project = bound.backend_config.project or ""
-        dataset = bound.backend_config.dataset or ""
-        for key, raw in bound.backend_config.options.items():
-            if key == "location" and isinstance(raw, str):
-                location = raw
-    project = bound.options.get("project", project)
-    dataset = bound.options.get("dataset", dataset)
-    location = bound.options.get("location", location)
+    project = bound.options.get("project", "")
+    dataset = bound.options.get("dataset", "")
+    location = bound.options.get("location", "US")
     if not project or not dataset:
         raise RuntimeWiringError(
-            "BigQuery local runtime requires `project` and `dataset` set under "
-            "`[env.local.backends.bigquery]` in `skaal.toml`."
+            "BigQuery local runtime requires `project` and `dataset` on the env's "
+            "`gcp.bigquery` config — set them via "
+            "`app.env(name, gcp=GcpEnvConfig(bigquery=BigQueryConfig(...)))`."
         )
     return BigQueryBackend(project=project, dataset=dataset, location=location)
 

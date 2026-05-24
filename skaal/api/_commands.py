@@ -18,7 +18,6 @@ from skaal.binding._probe import (
     resolve_aws_region,
     resolve_gcp_project,
 )
-from skaal.binding.environment import load_environment
 from skaal.cli._load import AppSpec, load_app, load_bound_plan, load_plan
 from skaal.cli.deploy_cmd import _run_pulumi, _write_lock_pins
 from skaal.cli.destroy_cmd import _destroy_pulumi
@@ -102,16 +101,17 @@ def init() -> Never:
 
 def doctor(
     *,
+    app: App | str | None = None,
     env_name: str | None = None,
-    toml_path: Path | None = None,
 ) -> DoctorReport:
     """Return the local Skaal toolchain status.
 
     Args:
-        env_name: Optional environment from `skaal.toml`. When provided, the
-            report's `target`, `region`, and `gcp_project` reflect that env.
-        toml_path: Override the `skaal.toml` lookup path. Defaults to walking
-            upward from the current directory.
+        app: Optional `App` instance or ``module:attribute`` reference. Required
+            when `env_name` is given so the named environment can be resolved
+            from `app.envs`.
+        env_name: Optional environment name. When provided, the report's
+            `target`, `region`, and `gcp_project` reflect that env.
 
     Returns:
         The Python version, Pulumi location, and installed Skaal version,
@@ -119,8 +119,10 @@ def doctor(
 
     Raises:
         RuntimeError: If the Skaal package cannot be imported.
-        SkaalConfigError: If `env_name` is provided but missing from `skaal.toml`.
+        SkaalConfigError: If `env_name` is provided but missing from `app.envs`.
     """
+    from skaal.errors import SkaalConfigError
+
     try:
         skaal_version = version("skaal")
     except PackageNotFoundError as exc:  # pragma: no cover
@@ -128,7 +130,19 @@ def doctor(
 
     env: Environment | None = None
     if env_name is not None:
-        env = load_environment(env_name, path=toml_path)
+        if app is None:
+            raise SkaalConfigError(
+                f"Resolving env {env_name!r} requires an `app=` argument "
+                "(App instance or `module:attribute` reference)."
+            )
+        skaal_app = _resolve_app_target(app)
+        if env_name not in skaal_app.envs:
+            valid = ", ".join(sorted(skaal_app.envs)) or "(none)"
+            raise SkaalConfigError(
+                f"environment {env_name!r} not declared on app {skaal_app.name!r}. "
+                f"Defined: {valid}."
+            )
+        env = skaal_app.envs[env_name]
 
     return DoctorReport(
         python_version=sys.version.split()[0],
@@ -149,7 +163,6 @@ def build(
     target: App | str,
     *,
     env_name: str = "local",
-    toml_path: Path = Path("skaal.toml"),
     lock_path: Path = Path("skaal.lock"),
     out_dir: Path | None = None,
     python_version: str = "3.11",
@@ -158,8 +171,7 @@ def build(
 
     Args:
         target: `module:attribute` reference or live `App` instance.
-        env_name: Environment name from `skaal.toml`.
-        toml_path: Settings file path.
+        env_name: Environment name declared on `app.envs`.
         lock_path: Lock file path used during binding.
         out_dir: Optional destination directory for rendered artefacts.
         python_version: Python minor version embedded in rendered artefacts.
@@ -168,7 +180,7 @@ def build(
         The bound plan, environment, output directory, and parsed manifest.
     """
     app_spec, skaal_app = _resolve_build_target(target)
-    loaded = load_plan(skaal_app, env_name, toml_path=toml_path, lock_path=lock_path)
+    loaded = load_plan(skaal_app, env_name, lock_path=lock_path)
     build_dir = build_artefacts(
         loaded.bound,
         loaded.env,
@@ -189,7 +201,6 @@ def deploy(
     target: App | str,
     *,
     env_name: str = "prod",
-    toml_path: Path = Path("skaal.toml"),
     lock_path: Path = Path("skaal.lock"),
     out_dir: Path | None = None,
     preview: bool = False,
@@ -199,8 +210,7 @@ def deploy(
 
     Args:
         target: `module:attribute` reference or live `App` instance.
-        env_name: Environment name from `skaal.toml`.
-        toml_path: Settings file path.
+        env_name: Environment name declared on `app.envs`.
         lock_path: Lock file path (created on first deploy).
         out_dir: Optional destination directory for rendered artefacts.
         preview: When true, run `pulumi preview` instead of `pulumi up`.
@@ -212,7 +222,6 @@ def deploy(
     build_result = build(
         target,
         env_name=env_name,
-        toml_path=toml_path,
         lock_path=lock_path,
         out_dir=out_dir,
     )
@@ -240,7 +249,6 @@ def destroy(
     target: App | str,
     *,
     env_name: str = "prod",
-    toml_path: Path = Path("skaal.toml"),
     lock_path: Path = Path("skaal.lock"),
     out_dir: Path | None = None,
     yes: bool = False,
@@ -249,8 +257,7 @@ def destroy(
 
     Args:
         target: `module:attribute` reference or live `App` instance.
-        env_name: Environment name from `skaal.toml`.
-        toml_path: Settings file path.
+        env_name: Environment name declared on `app.envs`.
         lock_path: Lock file path used during binding.
         out_dir: Optional destination directory for rendered artefacts.
         yes: When true, skip the interactive confirmation prompt.
@@ -261,7 +268,6 @@ def destroy(
     build_result = build(
         target,
         env_name=env_name,
-        toml_path=toml_path,
         lock_path=lock_path,
         out_dir=out_dir,
     )
@@ -282,7 +288,6 @@ def run(
     target: App | str,
     *,
     env_name: str = "local",
-    toml_path: Path = Path("skaal.toml"),
     lock_path: Path = Path("skaal.lock"),
     host: str = "127.0.0.1",
     port: int = 8000,
@@ -291,14 +296,13 @@ def run(
 
     Args:
         target: `module:attribute` reference or live `App` instance.
-        env_name: Environment name from `skaal.toml`.
-        toml_path: Settings file path.
+        env_name: Environment name declared on `app.envs`.
         lock_path: Lock file path used during binding.
         host: Bind host.
         port: Bind port.
     """
     skaal_app = _resolve_app_target(target)
-    bound = load_bound_plan(skaal_app, env_name, toml_path=toml_path, lock_path=lock_path)
+    bound = load_bound_plan(skaal_app, env_name, lock_path=lock_path)
 
     from skaal.runtime import LocalRuntime
 

@@ -169,15 +169,28 @@ def test_bind_propagates_env_region_to_unpinned_resources() -> None:
     assert bound.resources[0].region == "eu-west-1"
 
 
-def test_bind_attaches_backend_config_when_env_supplies_it() -> None:
-    from skaal.resources import BackendConfig
+def test_bind_enriches_options_for_bigquery_from_env_gcp_config() -> None:
+    """The bind layer copies env.gcp.bigquery.dataset/location/project into
+    `PlannedResource.options` so the local BigQuery runtime adapter can
+    read its pins without re-touching the env."""
+    from skaal.backends.tokens import BigQuery
+    from skaal.deploy.gcp import BigQueryConfig, GcpEnvConfig
 
-    res = _resource()
+    res = _resource(
+        "acme.sales:Sale",
+        kind=ResourceKind.RELATIONAL,
+        pinned_backend=BigQuery.name,
+    )
     env = _env(
         "local",
         Target.LOCAL,
-        backends={"sqlite": BackendConfig(options={"path": "./data.db"})},
+        project="acme-sandbox",
+        gcp=GcpEnvConfig(
+            bigquery=BigQueryConfig(dataset="sales_local", location="EU"),
+        ),
     )
     bound = plan(_blueprint(res), env, LockFile())
-    assert bound.resources[0].backend_config is not None
-    assert bound.resources[0].backend_config.options == {"path": "./data.db"}
+    options = bound.resources[0].options
+    assert options["project"] == "acme-sandbox"
+    assert options["dataset"] == "sales_local"
+    assert options["location"] == "EU"
