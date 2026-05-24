@@ -151,6 +151,10 @@ class SynthContext(Generic[ConfigT]):
         peers: Mapping of resource-id → already-synthesised `SynthResult`.
             Storage kinds are synthesised before compute kinds so a
             compute synth sees every storage peer in `peers`.
+        state: Per-stack mutable synthesis cache shared across every
+            resource context in the current stack walk. Compute synths
+            memoize shared IAM bundles here so a shared
+            `RuntimeIdentity` reuses one provider principal.
         config: The typed config tree for this target — overridable via
             `Environment.backends[<target_name>].options` from `skaal.toml`.
     """
@@ -162,6 +166,7 @@ class SynthContext(Generic[ConfigT]):
     resource_slug: str
     peers: Mapping[str, SynthResult]
     config: ConfigT
+    state: dict[str, object] = field(default_factory=lambda: cast(dict[str, object], {}))
 
     @property
     def resource_id(self) -> str:

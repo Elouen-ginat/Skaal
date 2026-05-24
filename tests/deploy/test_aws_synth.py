@@ -224,6 +224,55 @@ def test_synth_stack_lambda_role_scopes_permissions_per_resource(tmp_path: Path)
     assert resources == [f"arn:aws:dynamodb:us-east-1:123456789012:table/{expected_name}"]
 
 
+def test_synth_stack_shared_identity_reuses_one_role_bundle(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.storage()
+    class Cache(Store[dict]):
+        pass
+
+    @app.expose(identity="user_api", reads=(Cache,))
+    async def login(key: str) -> dict:
+        return await Cache.get(key) or {}
+
+    @app.expose(identity="user_api", reads=(Cache,))
+    async def logout(key: str) -> dict:
+        return await Cache.get(key) or {}
+
+    env = _aws_env()
+    bound = _bound(app, env)
+    build_dir = _build(app, bound, env, tmp_path)
+
+    results = synthesize_stack(bound, env, build_dir)
+    compute_ids = [
+        resource_id for resource_id in results if "login" in resource_id or "logout" in resource_id
+    ]
+
+    role_ids = {
+        id(extra)
+        for resource_id in compute_ids
+        for extra in results[resource_id].extras
+        if extra.__class__.__name__ == "Role"
+    }
+    attachment_ids = {
+        id(extra)
+        for resource_id in compute_ids
+        for extra in results[resource_id].extras
+        if extra.__class__.__name__ == "RolePolicyAttachment"
+    }
+    policy_ids = {
+        id(extra)
+        for resource_id in compute_ids
+        for extra in results[resource_id].extras
+        if extra.__class__.__name__ == "RolePolicy"
+    }
+
+    assert len(compute_ids) == 2
+    assert len(role_ids) == 1
+    assert len(attachment_ids) == 1
+    assert len(policy_ids) == 1
+
+
 def test_synth_stack_skips_external_resources(tmp_path: Path) -> None:
     """Resources marked external are not synthesised."""
     from skaal import connect

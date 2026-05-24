@@ -106,9 +106,18 @@ def synthesize_stack(bound: Plan, env: Environment, build_dir: Path) -> dict[str
     target = get_target(env.target)
     target_config = target.config_for(env)
     peers: dict[str, SynthResult] = {}
+    synthesis_state: dict[str, object] = {}
 
     for level in _synthesis_levels(bound):
-        _synthesise_level(bound, env, build_dir, peers, target_config, level=level)
+        _synthesise_level(
+            bound,
+            env,
+            build_dir,
+            peers,
+            synthesis_state,
+            target_config,
+            level=level,
+        )
 
     return peers
 
@@ -118,6 +127,7 @@ def _synthesise_level(
     env: Environment,
     build_dir: Path,
     peers: dict[str, SynthResult],
+    state: dict[str, object],
     config: TargetConfig,
     *,
     level: tuple[PlannedResource, ...],
@@ -132,7 +142,7 @@ def _synthesise_level(
                 f"{resource.inferred.id!r}). Registered backends: "
                 f"{', '.join(sorted(target.supported_backends())) or '(none)'}."
             )
-        ctx = _context_for(bound, resource, env, build_dir, peers, config)
+        ctx = _context_for(bound, resource, env, build_dir, peers, state, config)
         peers[ctx.resource_id] = synth_fn(ctx)
 
 
@@ -198,6 +208,7 @@ def _context_for(
     env: Environment,
     build_dir: Path,
     peers: Mapping[str, SynthResult],
+    state: dict[str, object],
     config: TargetConfig,
 ) -> SynthContext[TargetConfig]:
     return SynthContext(
@@ -207,6 +218,7 @@ def _context_for(
         build_dir=build_dir,
         resource_slug=_slug_for_resource(resource),
         peers=peers,
+        state=state,
         config=config,
     )
 

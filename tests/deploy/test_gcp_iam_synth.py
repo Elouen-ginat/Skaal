@@ -82,3 +82,55 @@ def test_cloud_run_uses_planned_bucket_iam_member(tmp_path: Path) -> None:
     assert "Account" in extra_class_names
     assert "IAMMember" in extra_class_names
     assert "BucketIAMMember" in extra_class_names
+
+
+def test_cloud_run_shared_identity_reuses_service_account_bundle(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.storage(kind="blob")
+    class Photos(BlobStore):
+        pass
+
+    @app.expose(identity="user_api", reads=(Photos,))
+    async def fetch() -> None:
+        return None
+
+    @app.expose(identity="user_api", reads=(Photos,))
+    async def list_photos() -> None:
+        return None
+
+    env = _env()
+    bound = app.plan(env, lock=LockFile())
+    from skaal.deploy import AppSpec
+
+    build_dir = build_artefacts(bound, env, AppSpec.for_app(app), out_dir=tmp_path)
+    results = synthesize_stack(bound, env, build_dir)
+    compute_ids = [
+        resource_id
+        for resource_id in results
+        if "fetch" in resource_id or "list_photos" in resource_id
+    ]
+
+    account_ids = {
+        id(extra)
+        for resource_id in compute_ids
+        for extra in results[resource_id].extras
+        if extra.__class__.__name__ == "Account"
+    }
+    project_binding_ids = {
+        id(extra)
+        for resource_id in compute_ids
+        for extra in results[resource_id].extras
+        if extra.__class__.__name__ == "IAMMember"
+    }
+    bucket_binding_ids = {
+        id(extra)
+        for resource_id in compute_ids
+        for extra in results[resource_id].extras
+        if extra.__class__.__name__ == "BucketIAMMember"
+    }
+
+    assert len(compute_ids) == 2
+    assert len(account_ids) == 1
+    assert len(project_binding_ids) == 2
+    assert len(bucket_binding_ids) == 1

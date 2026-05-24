@@ -14,7 +14,8 @@ construction to one package.
 
 from __future__ import annotations
 
-from typing import Any
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
 
 from skaal.iam.actions import (
     AWS_IAM_ACTIONS,
@@ -26,12 +27,19 @@ from skaal.iam.actions import (
 )
 from skaal.iam.identity import IdentityOverride, RuntimeIdentity
 
+if TYPE_CHECKING:
+    from skaal.iam.aws import PlannedRole, iam_role_for
+    from skaal.iam.gcp import PlannedServiceAccount, service_account_for
+    from skaal.iam.planner import plan_identities
+
 __all__ = [
     "AWS_IAM_ACTIONS",
     "GCP_ROLES",
     "GcpRoleSpec",
     "IamAction",
     "IdentityOverride",
+    "PlannedRole",
+    "PlannedServiceAccount",
     "RuntimeIdentity",
     "actions_for",
     "iam_role_for",
@@ -40,32 +48,21 @@ __all__ = [
     "service_account_for",
 ]
 
-
-def plan_identities(*args: Any, **kwargs: Any) -> Any:
-    from skaal.iam.planner import plan_identities as _plan_identities
-
-    return _plan_identities(*args, **kwargs)
-
-
-def iam_role_for(*args: Any, **kwargs: Any) -> Any:
-    from skaal.iam.aws import iam_role_for as _iam_role_for
-
-    return _iam_role_for(*args, **kwargs)
-
-
-def service_account_for(*args: Any, **kwargs: Any) -> Any:
-    from skaal.iam.gcp import service_account_for as _service_account_for
-
-    return _service_account_for(*args, **kwargs)
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "PlannedRole": ("skaal.iam.aws", "PlannedRole"),
+    "PlannedServiceAccount": ("skaal.iam.gcp", "PlannedServiceAccount"),
+    "iam_role_for": ("skaal.iam.aws", "iam_role_for"),
+    "plan_identities": ("skaal.iam.planner", "plan_identities"),
+    "service_account_for": ("skaal.iam.gcp", "service_account_for"),
+}
 
 
 def __getattr__(name: str) -> Any:
-    if name == "PlannedRole":
-        from skaal.iam import aws as _aws
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-        return _aws.PlannedRole
-    if name == "PlannedServiceAccount":
-        from skaal.iam import gcp as _gcp
-
-        return _gcp.PlannedServiceAccount
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr_name = target
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value

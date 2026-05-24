@@ -32,6 +32,7 @@ from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
 from skaal.deploy.build import _artifact_slug_for
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.iam import plan_identities, service_account_for
+from skaal.iam.gcp import PlannedServiceAccount
 from skaal.inference.model import ResourceKind
 
 _STORAGE_KINDS: frozenset[ResourceKind] = frozenset(
@@ -302,8 +303,14 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         override = ctx.env.identities.get(identity.id)
         if override is not None and override.existing_sa:
             identity = identity.model_copy(update={"existing_principal": override.existing_sa})
+        cache_key = _service_account_cache_key(identity.id, identity.existing_principal)
+        cached = ctx.state.get(cache_key)
+        if isinstance(cached, PlannedServiceAccount):
+            return cached
         resources_by_id = {resource.inferred.id: resource for resource in ctx.bound.resources}
-        return service_account_for(identity, resources_by_id, ctx=ctx)
+        planned_service_account = service_account_for(identity, resources_by_id, ctx=ctx)
+        ctx.state[cache_key] = planned_service_account
+        return planned_service_account
 
     def _build_service(
         self,
@@ -413,6 +420,11 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
             if repository is not None and image is not None:
                 return SharedCloudRunArtifact(image=image, repository=repository)
         return None
+
+
+def _service_account_cache_key(identity_id: str, existing_principal: str | None) -> str:
+    suffix = existing_principal or "new"
+    return f"gcp-service-account:{identity_id}:{suffix}"
 
 
 def _artifact_registry_location(ctx: SynthContext[GcpConfig], cfg: GcpConfig) -> str:

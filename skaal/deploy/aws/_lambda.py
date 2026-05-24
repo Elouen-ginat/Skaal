@@ -39,6 +39,7 @@ from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.build import _artifact_slug_for
 from skaal.iam import iam_role_for, plan_identities
+from skaal.iam.aws import PlannedRole
 from skaal.inference.model import ResourceKind
 
 
@@ -254,10 +255,16 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         override = ctx.env.identities.get(identity.id)
         if override is not None and override.existing_arn:
             identity = identity.model_copy(update={"existing_principal": override.existing_arn})
+        cache_key = _role_cache_key(identity.id, identity.existing_principal)
+        cached = ctx.state.get(cache_key)
+        if isinstance(cached, PlannedRole):
+            return cached
         resources_by_id: dict[str, PlannedResource] = {
             resource.inferred.id: resource for resource in ctx.bound.resources
         }
-        return iam_role_for(identity, resources_by_id, ctx=ctx)
+        planned_role = iam_role_for(identity, resources_by_id, ctx=ctx)
+        ctx.state[cache_key] = planned_role
+        return planned_role
 
     def _build_log_group(
         self, ctx: SynthContext[AwsConfig], cfg: AwsConfig
@@ -340,6 +347,11 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             if repository is not None and image is not None:
                 return SharedLambdaArtifact(image=image, repository=repository)
         return None
+
+
+def _role_cache_key(identity_id: str, existing_principal: str | None) -> str:
+    suffix = existing_principal or "new"
+    return f"aws-role:{identity_id}:{suffix}"
 
 
 def _artifact_tag_for_dir(resource_dir: Path) -> str:
