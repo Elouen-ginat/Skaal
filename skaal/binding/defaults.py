@@ -13,9 +13,8 @@ from types import MappingProxyType
 from typing import Any
 
 from skaal.backends._base import Backend
-from skaal.binding.model import Target
 from skaal.binding.registry import REGISTRY
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind, Target
 
 
 def _build_defaults() -> Mapping[ResourceKind, Mapping[Target, type[Backend[Any]]]]:

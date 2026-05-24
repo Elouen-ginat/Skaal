@@ -37,7 +37,6 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from skaal.binding.model import Environment, Plan, PlannedResource, Target
 from skaal.deploy._naming import resource_slug
 from skaal.deploy.models import (
     Artefact,
@@ -47,7 +46,7 @@ from skaal.deploy.models import (
     ManifestResourceEntry,
 )
 from skaal.errors import BuildError, MissingExtraError
-from skaal.inference.model import ResourceKind
+from skaal.resources import Environment, Plan, PlannedResource, ResourceKind, Target
 from skaal.runtime.models import RuntimeBindingManifest
 
 if TYPE_CHECKING:

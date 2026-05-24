@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from skaal import App, Store
-from skaal.binding.model import Environment, LockFile, Target
 from skaal.deploy import AppSpec, build_artefacts
+from skaal.resources import Environment, LockFile, Target
 from skaal.runtime.models import RuntimeBindingManifest
 
 

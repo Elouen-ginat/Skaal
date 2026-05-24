@@ -34,10 +34,10 @@ from skaal.deploy._protocol import (
     WhereSpec,
 )
 from skaal.errors import SkaalDeployError, UnknownBackendError
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment, Plan, Target
+    from skaal.resources import Environment, Plan, Target
 
 
 class BaseDeployTarget(DeployTarget):

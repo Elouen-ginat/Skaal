@@ -29,7 +29,7 @@ from skaal.settings import get_settings, load_settings
 
 if TYPE_CHECKING:
     from skaal.app import App
-    from skaal.binding.model import Environment, Plan
+    from skaal.resources import Environment, Plan
 
 
 @dataclass(frozen=True)

@@ -21,20 +21,19 @@ from skaal import (
     Resource,
     ResourceKind,
 )
-from skaal.binding.model import Target
 from skaal.permissions import PermissionVerb
-from skaal.resources import _normalize_backend_to_name, _normalize_target_to_id
+from skaal.resources import Target, _normalize_backend_to_name, _normalize_target_to_id
 from skaal.resources.secret import SecretProvider, SecretRef, secret
 
 
 def test_resource_alias_is_blueprint_resource() -> None:
-    from skaal.inference.model import BlueprintResource
+    from skaal.resources import BlueprintResource
 
     assert Resource is BlueprintResource
 
 
 def test_bound_alias_is_plan() -> None:
-    from skaal.binding.model import Plan, PlannedResource
+    from skaal.resources import Plan, PlannedResource
 
     assert BoundPlan is Plan
     assert BoundResource is PlannedResource
@@ -144,7 +143,7 @@ def test_app_env_rejects_duplicate_name() -> None:
 def test_environment_requires_project_for_cloud_targets() -> None:
     from pydantic import ValidationError
 
-    from skaal.binding.model import Environment
+    from skaal.resources import Environment
 
     with pytest.raises(ValidationError, match="non-empty `project` is required"):
         Environment(name="prod", target=Target.AWS, region="us-east-1")
@@ -156,8 +155,7 @@ def test_environment_requires_project_for_cloud_targets() -> None:
 
 
 def test_blueprint_and_plan_carry_project() -> None:
-    from skaal.binding.model import Plan
-    from skaal.inference.model import Blueprint
+    from skaal.resources import Blueprint, Plan
 
     bp = Blueprint(app="acme", project="acme-proj")
     assert bp.project == "acme-proj"

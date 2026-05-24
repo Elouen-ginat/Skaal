@@ -24,8 +24,7 @@ from typing import TYPE_CHECKING, Any
 from skaal.errors import RuntimeAdapterMissing, RuntimeWiringError, SkaalConfigError
 
 if TYPE_CHECKING:
-    from skaal.binding.model import PlannedResource
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import PlannedResource, ResourceKind
     from skaal.runtime.models import RuntimeResourceBinding
 
 

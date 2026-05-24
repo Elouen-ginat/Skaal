@@ -62,10 +62,9 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast, runtime_checkable
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Target
     from skaal.binding.registry import BackendSpec
     from skaal.deploy._protocol import DeployTarget
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import ResourceKind, Target
     from skaal.runtime._registry import (
         RuntimeAdapterFn,
         RuntimeBackendFactoryFn,

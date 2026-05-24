@@ -26,12 +26,11 @@ import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from skaal.binding.model import Environment, Plan, PlannedResource
 from skaal.deploy._protocol import SynthContext, SynthResult, TargetConfig
 from skaal.deploy._registry import get_target
 from skaal.deploy.build import _slug_for as _slug_for_resource
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.inference.model import ResourceKind
+from skaal.resources import Environment, Plan, PlannedResource, ResourceKind
 
 PulumiProgram = Callable[[], None]
 

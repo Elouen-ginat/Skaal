@@ -22,14 +22,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast, overload
 
-from skaal.inference.model import (
+from skaal.permissions.verbs import Permission, PermissionVerb
+from skaal.resources import (
     BlueprintResource,
     Overrides,
     ResourceKind,
     SchemaRef,
     SourceLocation,
 )
-from skaal.permissions.verbs import Permission, PermissionVerb
 from skaal.types import (
     BeforeInvocation,
     Bulkhead,

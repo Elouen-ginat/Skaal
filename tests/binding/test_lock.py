@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from skaal.binding.model import LockEntry, LockFile
+from skaal.resources import LockEntry, LockFile
 
 
 def test_absent_file_returns_empty_lock(tmp_path: Path) -> None:

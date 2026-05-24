@@ -6,11 +6,10 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from skaal.binding.model import Environment, Plan, PlannedResource, Target
 from skaal.deploy._naming import resource_slug_key
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.gcp._config import GcpConfig
-from skaal.inference.model import ResourceKind
+from skaal.resources import Environment, Plan, PlannedResource, ResourceKind, Target
 
 RuntimeOptionValue = str | int | float | bool
 

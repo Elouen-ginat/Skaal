@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from skaal.backends.tokens import BigQuery
-from skaal.binding.model import Target
 from skaal.binding.registry import lookup, lookup_token
+from skaal.resources import Target
 
 
 def test_bigquery_token_is_registered() -> None:
@@ -34,7 +34,7 @@ def test_bigquery_supports_only_relational_kind() -> None:
 def test_bigquery_is_not_a_default_for_relational_on_gcp() -> None:
     """Postgres remains the GCP default; BigQuery is opt-in via type pin."""
     from skaal.binding.registry import default_entry_for
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import ResourceKind
 
     default = default_entry_for(ResourceKind.RELATIONAL, Target.GCP)
     assert default.name == "postgres"

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from skaal.inference.model import (
+from skaal.resources import (
     BlueprintResource,
     Overrides,
     ResourceKind,

@@ -25,7 +25,7 @@ from skaal.deploy.gcp._where import (
     WHERE_PRIMARY,
     firestore_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class FirestoreSynth(SynthModule[GcpConfig]):

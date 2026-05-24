@@ -12,9 +12,8 @@ from starlette.applications import Starlette
 from starlette.routing import Mount, Route
 from starlette.types import ASGIApp
 
-from skaal.binding.model import Plan, PlannedResource
 from skaal.errors import RuntimeResourceUnresolved
-from skaal.inference.model import BlueprintResource
+from skaal.resources import BlueprintResource, Plan, PlannedResource
 from skaal.runtime.local.dispatch import dispatch_for
 
 if TYPE_CHECKING:

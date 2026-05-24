@@ -104,7 +104,7 @@ jobs:
           from pathlib import Path
 
           from skaal.api import diff_bound_plans, render_plan_diff_markdown
-          from skaal.binding.model import Plan
+          from skaal.resources import Plan
 
           TARGET = os.environ["TARGET"]
           ENV_NAME = os.environ["ENV_NAME"]

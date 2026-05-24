@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from skaal.binding.model import Environment
+from skaal.resources import Environment
 from skaal.settings import SkaalSettings, load_settings
 
 

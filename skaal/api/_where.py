@@ -12,11 +12,10 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
-from skaal.binding.model import Environment, Plan, PlannedResource, Target
 from skaal.deploy import get_target
 from skaal.deploy._protocol import ConsoleUrlResolver
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.inference.model import ResourceKind
+from skaal.resources import Environment, Plan, PlannedResource, ResourceKind, Target
 
 if TYPE_CHECKING:
     from skaal.deploy._protocol import DeployTarget

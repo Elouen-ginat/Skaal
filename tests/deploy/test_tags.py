@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from skaal.binding.model import Environment, PlannedResource, Target
 from skaal.deploy import SkaalTags, tags_for
-from skaal.inference.model import (
+from skaal.resources import (
     BlueprintResource,
+    Environment,
     Overrides,
+    PlannedResource,
     ResourceKind,
     SourceLocation,
+    Target,
 )
 
 

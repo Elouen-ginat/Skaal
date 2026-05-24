@@ -42,14 +42,13 @@ from typing import (
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from skaal.backends._base import Backend
-from skaal.binding.model import Target
 from skaal.binding.registry import lookup, lookup_token
 from skaal.deploy.models import SkaalTags
 from skaal.errors import UnknownBackendError
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind, Target
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment, Plan, PlannedResource
+    from skaal.resources import Environment, Plan, PlannedResource
 
 
 class TargetConfig(BaseModel):

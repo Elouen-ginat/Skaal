@@ -43,15 +43,15 @@ from typing_extensions import ParamSpec
 
 from skaal.backends._base import Backend
 from skaal.blob import validate_blob_model
-from skaal.inference.model import (
+from skaal.permissions.infer import infer_permissions
+from skaal.permissions.verbs import Permission, PermissionSet, PermissionVerb
+from skaal.resources import (
     BlueprintResource,
     Overrides,
     ResourceKind,
     SchemaRef,
     SourceLocation,
 )
-from skaal.permissions.infer import infer_permissions
-from skaal.permissions.verbs import Permission, PermissionSet, PermissionVerb
 from skaal.types import SecondaryIndex
 from skaal.types.compute import (
     Bulkhead,

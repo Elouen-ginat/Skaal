@@ -21,10 +21,9 @@ from __future__ import annotations
 
 from collections import OrderedDict
 
-from skaal.binding.model import Plan
 from skaal.iam.identity import RuntimeIdentity
-from skaal.inference.model import ResourceKind
 from skaal.permissions import Permission, PermissionSet
+from skaal.resources import Plan, ResourceKind
 
 _COMPUTE_KINDS: frozenset[ResourceKind] = frozenset(
     {

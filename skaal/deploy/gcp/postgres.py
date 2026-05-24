@@ -35,7 +35,7 @@ from skaal.deploy.gcp._where import (
     cloud_sql_console_url,
     secret_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class CloudSqlPostgresSynth(SynthModule[GcpConfig]):

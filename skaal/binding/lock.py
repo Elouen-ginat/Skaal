@@ -15,8 +15,8 @@ from typing import Any, cast
 
 from pydantic import ValidationError
 
-from skaal.binding.model import LockEntry, LockFile
 from skaal.errors import SkaalConfigError
+from skaal.resources import LockEntry, LockFile
 
 
 def load_lock(path: Path) -> LockFile:

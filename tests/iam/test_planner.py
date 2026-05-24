@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from skaal.binding.model import Plan, PlannedResource
 from skaal.iam import plan_identities
-from skaal.inference.model import (
+from skaal.permissions import Permission, PermissionSet, PermissionVerb
+from skaal.resources import (
     BlueprintResource,
     Overrides,
+    Plan,
+    PlannedResource,
     ResourceKind,
     SourceLocation,
 )
-from skaal.permissions import Permission, PermissionSet, PermissionVerb
 
 
 def _resource(

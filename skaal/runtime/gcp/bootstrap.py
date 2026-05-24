@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from skaal.app import App
 from skaal.errors import RuntimeWiringError, SecretMissingError
-from skaal.inference.model import BlueprintResource
+from skaal.resources import BlueprintResource
 from skaal.runtime._registry import RuntimeBackendFactoryContext, get_runtime_target
 from skaal.runtime.gcp.target import GCP_RUNTIME_TARGET_NAME
 from skaal.runtime.models import RuntimeBindingManifest, RuntimeResourceBinding

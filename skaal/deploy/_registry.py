@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 from skaal.errors import SkaalDeployError
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Target
     from skaal.deploy._protocol import DeployTarget
+    from skaal.resources import Target
 
 
 _TARGETS: dict[Target, DeployTarget] = {}

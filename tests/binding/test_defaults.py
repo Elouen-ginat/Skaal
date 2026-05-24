@@ -6,9 +6,8 @@ import pytest
 
 from skaal.backends._base import Backend
 from skaal.binding.defaults import DEFAULTS
-from skaal.binding.model import Target
 from skaal.binding.registry import REGISTRY
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind, Target
 
 
 def test_every_resource_kind_has_a_row() -> None:

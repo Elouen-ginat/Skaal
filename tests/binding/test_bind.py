@@ -7,25 +7,23 @@ from datetime import UTC, datetime
 import pytest
 
 from skaal.binding import plan
-from skaal.binding.model import (
-    Environment,
-    EnvOverride,
-    LockEntry,
-    LockFile,
-    Target,
-)
 from skaal.errors import (
     BackendKindMismatch,
     BackendNotAvailableForTarget,
     TypePinViolation,
     UnknownBackendError,
 )
-from skaal.inference.model import (
+from skaal.resources import (
     Blueprint,
     BlueprintResource,
+    Environment,
+    EnvOverride,
+    LockEntry,
+    LockFile,
     Overrides,
     ResourceKind,
     SourceLocation,
+    Target,
 )
 
 
@@ -172,7 +170,7 @@ def test_bind_propagates_env_region_to_unpinned_resources() -> None:
 
 
 def test_bind_attaches_backend_config_when_env_supplies_it() -> None:
-    from skaal.binding.model import BackendConfig
+    from skaal.resources import BackendConfig
 
     res = _resource()
     env = _env(

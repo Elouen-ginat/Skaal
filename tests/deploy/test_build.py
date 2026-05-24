@@ -7,10 +7,9 @@ from pathlib import Path
 import pytest
 
 from skaal import App, Store
-from skaal.binding.model import Environment, LockFile, Target
 from skaal.deploy import AppSpec, BuildManifest, build_artefacts
 from skaal.errors import BuildError
-from skaal.inference.model import ResourceKind
+from skaal.resources import Environment, LockFile, ResourceKind, Target
 
 
 def _bound_for(app: App, *, env: Environment | None = None):

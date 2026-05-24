@@ -25,7 +25,10 @@ pytest.importorskip("pulumi_random")
 # `synthesize_stack` directly so they trigger the import explicitly.
 import skaal.deploy.aws  # noqa: E402, F401
 from skaal import App, Store, Topic  # noqa: E402
-from skaal.binding.model import (  # noqa: E402
+from skaal.deploy import build_artefacts, synthesize_stack  # noqa: E402
+from skaal.deploy._naming import resource_slug  # noqa: E402
+from skaal.errors import SkaalDeployError  # noqa: E402
+from skaal.resources import (  # noqa: E402
     BackendConfig,
     Environment,
     LockFile,
@@ -33,9 +36,6 @@ from skaal.binding.model import (  # noqa: E402
     PlannedResource,
     Target,
 )
-from skaal.deploy import build_artefacts, synthesize_stack  # noqa: E402
-from skaal.deploy._naming import resource_slug  # noqa: E402
-from skaal.errors import SkaalDeployError  # noqa: E402
 
 
 class _Mocks(pulumi.runtime.Mocks):
@@ -298,7 +298,7 @@ def test_synth_stack_skips_external_resources(tmp_path: Path) -> None:
 
 def test_synth_stack_unknown_backend_raises(tmp_path: Path) -> None:
     """A bound resource naming a backend without a synth entry is rejected."""
-    from skaal.inference.model import BlueprintResource, ResourceKind, SourceLocation
+    from skaal.resources import BlueprintResource, ResourceKind, SourceLocation
 
     inferred = BlueprintResource(
         id="m:Mystery",

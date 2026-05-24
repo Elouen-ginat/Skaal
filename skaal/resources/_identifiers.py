@@ -25,7 +25,7 @@ def _normalize_target_to_id(value: Any) -> str:
     # `Resource` is re-exported from `skaal.resources` as an alias for
     # `BlueprintResource`; importing the underlying class avoids a cycle
     # through the package `__init__`.
-    from skaal.inference.model import BlueprintResource
+    from skaal.resources import BlueprintResource
 
     if isinstance(value, type) or callable(value):
         return BlueprintResource.id_for(value)

@@ -21,7 +21,6 @@ from typing import Any
 import typer
 from rich.console import Console
 
-from skaal.binding.model import Environment, LockEntry, LockFile, Plan
 from skaal.cli._errors import cli_error_boundary
 from skaal.cli._load import (
     load_app,
@@ -40,6 +39,7 @@ from skaal.deploy import (
 )
 from skaal.errors import MissingExtraError, SkaalDeployError
 from skaal.preflight import run_preflight
+from skaal.resources import Environment, LockEntry, LockFile, Plan
 
 app = typer.Typer(
     help="Provision infrastructure via Pulumi.",

@@ -12,7 +12,15 @@ from __future__ import annotations
 
 from skaal.binding.bind import plan
 from skaal.binding.defaults import DEFAULTS
-from skaal.binding.model import (
+from skaal.binding.registry import (
+    REGISTRY,
+    BackendCapabilities,
+    BackendSpec,
+    lookup,
+    lookup_token,
+    tokens_for,
+)
+from skaal.resources import (
     BackendConfig,
     Environment,
     EnvOverride,
@@ -21,14 +29,6 @@ from skaal.binding.model import (
     Plan,
     PlannedResource,
     Target,
-)
-from skaal.binding.registry import (
-    REGISTRY,
-    BackendCapabilities,
-    BackendSpec,
-    lookup,
-    lookup_token,
-    tokens_for,
 )
 
 __all__ = [

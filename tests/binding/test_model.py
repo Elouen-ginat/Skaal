@@ -7,17 +7,19 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from skaal.binding.model import (
+from skaal.resources import (
     BackendConfig,
+    BlueprintResource,
     Environment,
     EnvOverride,
     LockEntry,
     LockFile,
     Plan,
     PlannedResource,
+    ResourceKind,
+    SourceLocation,
     Target,
 )
-from skaal.inference.model import BlueprintResource, ResourceKind, SourceLocation
 
 
 def _sample_inferred(rid: str = "acme.users:Users") -> BlueprintResource:

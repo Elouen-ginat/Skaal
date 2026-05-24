@@ -26,7 +26,7 @@ from skaal.deploy.gcp._target import GcpTarget
 
 if TYPE_CHECKING:
     from skaal.deploy._protocol import ConsoleUrlResolver, SynthFn
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import ResourceKind
 
 _SYNTH_PATHS: tuple[tuple[str, str], ...] = (
     ("skaal.deploy.gcp.bigquery", "BigQuerySynth"),

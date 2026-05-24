@@ -11,8 +11,8 @@ from sqlmodel import Field
 
 from skaal import App, BlobStore, Secret, Store, Table, Topic
 from skaal.backends.tokens import Postgres, RedisChannel
-from skaal.binding.model import Environment, LockFile, Target
 from skaal.errors import RuntimeWiringError
+from skaal.resources import Environment, LockFile, Target
 from skaal.runtime.aws import wire_app_from_environment
 from skaal.runtime.models import RuntimeBindingManifest
 from skaal.table import get_backend

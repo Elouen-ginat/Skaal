@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from skaal.inference.model import Blueprint, BlueprintResource, ResourceKind
+from skaal.resources import Blueprint, BlueprintResource, ResourceKind
 from skaal.stubs.manifest import StubManifest, StubResourceRef
 
 if TYPE_CHECKING:

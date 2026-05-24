@@ -9,8 +9,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
-from skaal.binding.model import Plan, PlannedResource
-from skaal.inference.model import ResourceKind
+from skaal.resources import Plan, PlannedResource, ResourceKind
 
 
 def _resource_sort_key(entry: ResourceMapEntry) -> tuple[str, int, str, str]:

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from skaal import App, BlobStore, Store
-from skaal.binding.model import BackendConfig, Environment, LockFile, Target
 from skaal.preflight.api_requirements import compute_requirements
+from skaal.resources import BackendConfig, Environment, LockFile, Target
 
 
 def _gcp_env() -> Environment:

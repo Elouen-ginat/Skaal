@@ -30,7 +30,7 @@ from skaal.deploy.aws._where import (
     lambda_console_url,
     sqs_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class SqsWorkerSynth(LambdaSynth):

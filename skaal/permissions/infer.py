@@ -7,9 +7,9 @@ import warnings
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from skaal.inference.model import BlueprintResource, ResourceKind
 from skaal.permissions.method_table import METHOD_TABLES, UNKNOWN_METHOD_FALLBACK
 from skaal.permissions.verbs import Permission, PermissionSet, PermissionVerb
+from skaal.resources import BlueprintResource, ResourceKind
 
 _COMPUTE_KINDS: frozenset[ResourceKind] = frozenset(
     {

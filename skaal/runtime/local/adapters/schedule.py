@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from skaal.binding.model import PlannedResource
+    from skaal.resources import PlannedResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 

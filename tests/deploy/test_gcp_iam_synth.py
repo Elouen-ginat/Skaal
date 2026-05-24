@@ -14,8 +14,8 @@ pytest.importorskip("pulumi_docker")
 
 import skaal.deploy.gcp  # noqa: E402, F401
 from skaal import App, BlobStore  # noqa: E402
-from skaal.binding.model import BackendConfig, Environment, LockFile, Target  # noqa: E402
 from skaal.deploy import build_artefacts, synthesize_stack  # noqa: E402
+from skaal.resources import BackendConfig, Environment, LockFile, Target  # noqa: E402
 
 
 class _Mocks(pulumi.runtime.Mocks):

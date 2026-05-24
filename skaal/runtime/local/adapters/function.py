@@ -13,7 +13,7 @@ from skaal.runtime.local.middleware import wrap_resilience
 from skaal.types.compute import ResiliencePolicies
 
 if TYPE_CHECKING:
-    from skaal.binding.model import PlannedResource
+    from skaal.resources import PlannedResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 

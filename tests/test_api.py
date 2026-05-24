@@ -13,10 +13,9 @@ import pytest
 from skaal import api
 from skaal.api import _where
 from skaal.app import App
-from skaal.binding.model import Target
 from skaal.cli._load import AppSpec
-from skaal.inference.model import ResourceKind
 from skaal.plugins import Plugin, PluginRegistry
+from skaal.resources import ResourceKind, Target
 
 _FIXTURE = textwrap.dedent(
     """
@@ -333,8 +332,8 @@ def test_where_plugin_resolver_handles_missing_region(
     fixture_app: tuple[str, App], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     target, _ = fixture_app
-    from skaal.binding.model import Environment
     from skaal.plugins import _reset_for_tests as reset_plugins
+    from skaal.resources import Environment
 
     reset_plugins()
     _where._reset_for_tests()

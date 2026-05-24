@@ -7,7 +7,6 @@ from typing import Any
 import pytest
 
 from skaal import App, Store
-from skaal.binding.model import Environment, LockFile, Target
 from skaal.errors import SkaalDeployError
 from skaal.iam.identity import IdentityOverride
 from skaal.preflight import aws as aws_preflight
@@ -16,6 +15,7 @@ from skaal.preflight.aws import (
     PreflightReport,
     preflight_aws_target,
 )
+from skaal.resources import Environment, LockFile, Target
 
 CALLER_ARN = "arn:aws:iam::123456789012:user/deployer"
 

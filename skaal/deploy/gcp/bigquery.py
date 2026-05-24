@@ -38,7 +38,7 @@ from skaal.deploy.gcp._where import (
     bigquery_dataset_console_url,
     bigquery_table_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class BigQuerySynth(SynthModule[GcpConfig]):

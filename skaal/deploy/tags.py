@@ -13,8 +13,8 @@ resources that carried the old keys.
 
 from __future__ import annotations
 
-from skaal.binding.model import Environment, PlannedResource
 from skaal.deploy.models import SkaalTags
+from skaal.resources import Environment, PlannedResource
 
 
 def tags_for(resource: PlannedResource, env: Environment, fingerprint: str) -> SkaalTags:

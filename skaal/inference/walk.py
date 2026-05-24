@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 from skaal.inference.asgi import recognise_path_mounts
 from skaal.inference.fingerprint import fingerprint_plan
-from skaal.inference.model import Blueprint, BlueprintResource, Edge, EdgeKind
 from skaal.permissions import PermissionVerb
+from skaal.resources import Blueprint, BlueprintResource, Edge, EdgeKind
 
 if TYPE_CHECKING:
     from skaal.app import App

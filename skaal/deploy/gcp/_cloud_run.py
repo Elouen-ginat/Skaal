@@ -27,13 +27,12 @@ import pulumi
 import pulumi_docker as docker
 import pulumi_gcp as gcp
 
-from skaal.binding.model import Plan
 from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
 from skaal.deploy.build import _artifact_slug_for
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.iam import plan_identities, service_account_for
 from skaal.iam.gcp import PlannedServiceAccount
-from skaal.inference.model import ResourceKind
+from skaal.resources import Plan, ResourceKind
 
 _STORAGE_KINDS: frozenset[ResourceKind] = frozenset(
     {

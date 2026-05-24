@@ -18,8 +18,8 @@ pytest.importorskip("pulumi_docker")
 # Importing `skaal.deploy.gcp` registers the GCP target.
 import skaal.deploy.gcp  # noqa: E402, F401
 from skaal import App, BlobStore, Store, Topic  # noqa: E402
-from skaal.binding.model import Environment, LockFile, Target  # noqa: E402
 from skaal.deploy import build_artefacts, synthesize_stack  # noqa: E402
+from skaal.resources import Environment, LockFile, Target  # noqa: E402
 
 
 class _Mocks(pulumi.runtime.Mocks):
@@ -56,7 +56,7 @@ def _mocks() -> None:
 
 
 def _gcp_env() -> Environment:
-    from skaal.binding.model import BackendConfig
+    from skaal.resources import BackendConfig
 
     return Environment(
         project="test",

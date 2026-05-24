@@ -24,7 +24,7 @@ from skaal.deploy.aws._where import (
     eventbridge_console_url,
     lambda_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 from skaal.schedule import Cron, Every
 
 

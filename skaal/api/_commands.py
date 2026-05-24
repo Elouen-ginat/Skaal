@@ -19,15 +19,15 @@ from skaal.binding._probe import (
     resolve_gcp_project,
 )
 from skaal.binding.environment import load_environment
-from skaal.binding.model import Environment, LockFile
 from skaal.cli._load import AppSpec, load_app, load_bound_plan, load_plan
 from skaal.cli.deploy_cmd import _run_pulumi, _write_lock_pins
 from skaal.cli.destroy_cmd import _destroy_pulumi
 from skaal.deploy import BuildManifest, build_artefacts, pulumi_program_for
+from skaal.resources import Environment, LockFile
 from skaal.stubs import StubManifest, discover_app, emit_stubs
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Plan
+    from skaal.resources import Plan
 
 StubSource: TypeAlias = str | Path
 

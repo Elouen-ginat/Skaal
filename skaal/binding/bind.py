@@ -28,20 +28,21 @@ from __future__ import annotations
 import hashlib
 import json
 
-from skaal.binding.model import (
-    BackendConfig,
-    Environment,
-    LockFile,
-    Plan,
-    PlannedResource,
-)
 from skaal.binding.registry import BackendSpec, default_entry_for, lookup
 from skaal.errors import (
     BackendKindMismatch,
     BackendNotAvailableForTarget,
     TypePinViolation,
 )
-from skaal.inference.model import Blueprint, BlueprintResource
+from skaal.resources import (
+    BackendConfig,
+    Blueprint,
+    BlueprintResource,
+    Environment,
+    LockFile,
+    Plan,
+    PlannedResource,
+)
 
 
 def plan(plan: Blueprint, env: Environment, lock: LockFile) -> Plan:

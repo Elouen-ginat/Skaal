@@ -11,11 +11,11 @@ from typing import TYPE_CHECKING, cast
 
 from rich.console import Console
 
-from skaal.binding.model import Environment, Plan, Target
 from skaal.binding.registry import all_entries
 from skaal.deploy.gcp._project import resolve_gcp_project
 from skaal.errors import MissingExtraError, SkaalDeployError
 from skaal.preflight.api_requirements import compute_requirements
+from skaal.resources import Environment, Plan, Target
 
 if TYPE_CHECKING:
     from google.auth.credentials import Credentials

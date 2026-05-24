@@ -3,8 +3,8 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Final
 
-from skaal.inference.model import ResourceKind
 from skaal.permissions.verbs import PermissionVerb
+from skaal.resources import ResourceKind
 
 
 def _with_sync_aliases(

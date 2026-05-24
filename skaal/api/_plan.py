@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from skaal.binding.model import LockEntry, LockFile, Plan, PlannedResource
+from skaal.resources import LockEntry, LockFile, Plan, PlannedResource
 
 MIXED_FINGERPRINT_MARKER = "mixed"
 

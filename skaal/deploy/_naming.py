@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 
-from skaal.binding.model import PlannedResource
+from skaal.resources import PlannedResource
 
 
 def resource_slug(resource: PlannedResource) -> str:

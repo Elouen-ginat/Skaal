@@ -28,7 +28,7 @@ from skaal.deploy.aws._where import (
     WHERE_FALLBACK,
     elasticache_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class RedisSynth(SynthModule[AwsConfig]):

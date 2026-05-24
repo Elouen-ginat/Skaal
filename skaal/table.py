@@ -147,7 +147,7 @@ def validate_relational_model(model_cls: object) -> None:
 
 def is_relational_model(obj: Any) -> bool:
     """Return ``True`` if *obj* is a relational model registered with Skaal."""
-    from skaal.inference.model import BlueprintResource, ResourceKind
+    from skaal.resources import BlueprintResource, ResourceKind
 
     if not isinstance(obj, type):
         return False

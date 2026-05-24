@@ -6,7 +6,7 @@ import inspect
 from typing import cast
 
 from skaal import App, FunctionRef
-from skaal.inference.model import (
+from skaal.resources import (
     BlueprintResource,
     Overrides,
     ResourceKind,

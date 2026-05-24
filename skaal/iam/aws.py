@@ -21,12 +21,12 @@ from typing import Any
 import pulumi
 import pulumi_aws as aws
 
-from skaal.binding.model import PlannedResource
 from skaal.deploy._naming import resource_slug
 from skaal.deploy._protocol import SynthContext
 from skaal.deploy.aws._config import AwsConfig
 from skaal.iam.actions import actions_for
 from skaal.iam.identity import RuntimeIdentity
+from skaal.resources import PlannedResource
 
 
 @dataclass(frozen=True)

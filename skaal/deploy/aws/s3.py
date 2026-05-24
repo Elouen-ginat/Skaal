@@ -21,7 +21,7 @@ from skaal.deploy._protocol import (
 )
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.aws._where import AWS_S3_BUCKET, WHERE_PRIMARY, s3_console_url
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class S3Synth(SynthModule[AwsConfig]):

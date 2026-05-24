@@ -50,8 +50,7 @@ from skaal.backends.tokens import (
     SqsLambdaWorker,
     Uvicorn,
 )
-from skaal.binding.model import Target
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind, Target
 
 
 class BackendCapabilities(BaseModel):

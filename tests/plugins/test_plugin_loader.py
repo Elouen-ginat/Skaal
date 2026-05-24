@@ -16,8 +16,8 @@ import pytest
 from skaal import Backend, Target
 from skaal.binding.registry import BackendSpec, lookup
 from skaal.errors import SkaalConfigError
-from skaal.inference.model import ResourceKind
 from skaal.plugins import Plugin, PluginRegistry, load_plugins
+from skaal.resources import ResourceKind
 from skaal.runtime._registry import (
     RuntimeBackendFactoryContext,
     RuntimeTargetRegistration,

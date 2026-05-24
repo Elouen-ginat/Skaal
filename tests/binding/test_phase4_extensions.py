@@ -7,14 +7,17 @@ from datetime import UTC, datetime
 import pytest
 
 from skaal.binding import plan
-from skaal.binding.model import Environment, LockEntry, LockFile, Target
 from skaal.errors import TypePinViolation
-from skaal.inference.model import (
+from skaal.resources import (
     Blueprint,
     BlueprintResource,
+    Environment,
+    LockEntry,
+    LockFile,
     Overrides,
     ResourceKind,
     SourceLocation,
+    Target,
 )
 
 

@@ -8,14 +8,16 @@ import pytest
 
 from skaal import App, Module, Store
 from skaal.binding import plan as build_plan
-from skaal.binding.model import Environment, LockFile, Target
 from skaal.errors import RuntimeAdapterMissing
-from skaal.inference.model import (
+from skaal.resources import (
     Blueprint,
     BlueprintResource,
+    Environment,
+    LockFile,
     Overrides,
     ResourceKind,
     SourceLocation,
+    Target,
 )
 from skaal.runtime import LocalRuntime
 

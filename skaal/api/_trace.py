@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from skaal.binding.model import Plan, PlannedResource
+from skaal.resources import Plan, PlannedResource
 
 
 @dataclass(frozen=True)

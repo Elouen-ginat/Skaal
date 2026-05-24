@@ -12,12 +12,8 @@ from __future__ import annotations
 
 import hashlib
 
-from skaal.inference.model import (
-    Blueprint,
-    BlueprintResource,
-    _canonical_payload,
-    _canonical_resource_payload,
-)
+from skaal.resources import Blueprint, BlueprintResource
+from skaal.resources._models import _canonical_payload, _canonical_resource_payload
 
 _FINGERPRINT_HEX_LEN = 16
 

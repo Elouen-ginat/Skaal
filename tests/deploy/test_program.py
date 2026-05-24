@@ -12,11 +12,10 @@ from typing import Any
 import pytest
 
 from skaal import App, Store
-from skaal.binding.model import Environment, LockFile, Target
 from skaal.deploy import pulumi_program_for
 from skaal.deploy._protocol import SynthContext, SynthResult, TargetConfig
 from skaal.errors import MissingExtraError
-from skaal.inference.model import Edge, EdgeKind
+from skaal.resources import Edge, EdgeKind, Environment, LockFile, Target
 
 
 def _bound_aws(app: App) -> tuple:
@@ -144,7 +143,7 @@ def test_synthesize_stack_uses_plan_edges_for_dependency_levels(
 ) -> None:
     from skaal import deploy as deploy_api
     from skaal.deploy import program as program_module
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import ResourceKind
 
     app = App("svc")
 
@@ -215,7 +214,7 @@ def test_synthesize_stack_rejects_dependency_cycles(
 ) -> None:
     from skaal import deploy as deploy_api
     from skaal.deploy import program as program_module
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import ResourceKind
 
     app = App("svc")
 

@@ -29,7 +29,7 @@ from skaal.deploy.gcp._where import (
     cloud_run_console_url,
     cloud_tasks_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class CloudTasksWorkerSynth(CloudRunSynth):

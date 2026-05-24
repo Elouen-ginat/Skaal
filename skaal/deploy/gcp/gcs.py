@@ -21,7 +21,7 @@ from skaal.deploy._protocol import (
 )
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.deploy.gcp._where import GCP_STORAGE_BUCKET, WHERE_PRIMARY, gcs_console_url
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class GcsSynth(SynthModule[GcpConfig]):

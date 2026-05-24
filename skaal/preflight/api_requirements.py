@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
-from skaal.binding.model import Plan, Target
 from skaal.binding.registry import ApiRequirement, lookup
+from skaal.resources import Plan, Target
 
 __all__ = ["ApiRequirementSet", "compute_requirements"]
 

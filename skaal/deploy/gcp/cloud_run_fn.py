@@ -16,7 +16,7 @@ from skaal.deploy._protocol import SynthContext, SynthSpec, WherePreference, Whe
 from skaal.deploy.gcp._cloud_run import CloudRunSynth
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.deploy.gcp._where import GCP_CLOUDRUN_SERVICE, WHERE_PRIMARY, cloud_run_console_url
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class CloudRunFunctionSynth(CloudRunSynth):

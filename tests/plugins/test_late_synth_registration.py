@@ -21,7 +21,6 @@ pytest.importorskip("pulumi_docker")
 
 import skaal.deploy.aws  # noqa: E402 — side-effect import registers AWS target
 from skaal import App, Backend, Target  # noqa: E402
-from skaal.binding.model import Environment, LockFile  # noqa: E402
 from skaal.binding.registry import BackendSpec  # noqa: E402
 from skaal.deploy import (  # noqa: E402
     Plugin,
@@ -33,6 +32,7 @@ from skaal.deploy import (  # noqa: E402
     synthesize_stack,
 )
 from skaal.deploy.aws._config import AwsConfig  # noqa: E402
+from skaal.resources import Environment, LockFile  # noqa: E402
 
 
 class _MyDatabase(Backend[object]):

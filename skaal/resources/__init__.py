@@ -26,6 +26,7 @@ from skaal.resources._identifiers import (
     _normalize_target_to_id,
 )
 from skaal.resources._models import (
+    BackendConfig,
     Blueprint,
     BlueprintResource,
     Edge,
@@ -68,6 +69,7 @@ __all__ = [
     "ApiRequirementSet",
     "Artefact",
     "ArtefactPlan",
+    "BackendConfig",
     "BackendWiring",
     "Blueprint",
     "BlueprintResource",

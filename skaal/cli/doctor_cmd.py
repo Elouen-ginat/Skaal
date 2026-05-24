@@ -18,9 +18,9 @@ from skaal.binding._probe import (
     resolve_gcp_project,
 )
 from skaal.binding.environment import load_environment, load_environments
-from skaal.binding.model import Environment, Target
 from skaal.cli._errors import cli_error_boundary
 from skaal.cli._params import Option
+from skaal.resources import Environment, Target
 from skaal.settings import get_settings
 
 app = typer.Typer(

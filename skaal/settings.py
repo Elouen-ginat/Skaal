@@ -28,8 +28,8 @@ from dotenv import dotenv_values
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
-from skaal.binding.model import BackendConfig, Environment, EnvOverride, Target
 from skaal.errors import SkaalConfigError
+from skaal.resources import BackendConfig, Environment, EnvOverride, Target
 
 LogFormat = Literal["text", "json"]
 PYPROJECT_TOML = "pyproject.toml"

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from skaal.binding.environment import load_environments
-from skaal.binding.model import Target
+from skaal.resources import Target
 
 
 def test_pyproject_only_configuration_materializes_environment(

@@ -13,7 +13,6 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
-from skaal.binding.model import Environment, Plan
 from skaal.cli._errors import cli_error_boundary
 from skaal.cli._load import (
     load_app,
@@ -26,6 +25,7 @@ from skaal.cli._params import Argument, Option
 from skaal.cli._pulumi import apply_pulumi_defaults
 from skaal.deploy import PulumiProgram, build_artefacts, get_target, pulumi_program_for
 from skaal.errors import MissingExtraError, SkaalDeployError
+from skaal.resources import Environment, Plan
 
 app = typer.Typer(
     help="Destroy infrastructure provisioned by `skaal deploy`.",

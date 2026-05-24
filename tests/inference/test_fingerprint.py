@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from skaal.inference.fingerprint import fingerprint_plan, fingerprint_resource
-from skaal.inference.model import (
+from skaal.resources import (
     Blueprint,
     BlueprintResource,
     Edge,

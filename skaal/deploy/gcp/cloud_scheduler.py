@@ -25,7 +25,7 @@ from skaal.deploy.gcp._where import (
     cloud_run_console_url,
     cloud_scheduler_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 from skaal.schedule import Cron, Every
 
 

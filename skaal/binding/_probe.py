@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment
+    from skaal.resources import Environment
 
 
 # ── GCP ───────────────────────────────────────────────────────────────────────

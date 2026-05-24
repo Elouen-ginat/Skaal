@@ -18,10 +18,10 @@ pytest.importorskip("pulumi_aws")
 pytest.importorskip("pulumi_docker")
 pytest.importorskip("pulumi_random")
 
-from skaal.binding.model import Target
 from skaal.binding.registry import REGISTRY
 from skaal.deploy import DeployTarget, get_target
 from skaal.deploy.aws import TARGET, AwsConfig, AwsTarget
+from skaal.resources import Target
 
 
 def test_aws_target_satisfies_deploy_target_protocol() -> None:
@@ -61,7 +61,7 @@ def test_aws_target_default_config_is_typed() -> None:
 
 def test_aws_target_config_overlays_env_options() -> None:
     """TOML overrides on `env.backends["aws"].options` flow into the config."""
-    from skaal.binding.model import BackendConfig, Environment
+    from skaal.resources import BackendConfig, Environment
 
     env = Environment(
         project="test",
@@ -88,7 +88,7 @@ def test_aws_target_config_overlays_env_options() -> None:
 
 def test_aws_target_stack_name_is_app_plus_env() -> None:
     """`stack_name` is `<app>-<env>`."""
-    from skaal.binding.model import Environment, Plan
+    from skaal.resources import Environment, Plan
 
     bound = Plan(app="svc", environment="prod")
     env = Environment(project="test", name="prod", target=Target.AWS)
@@ -97,7 +97,7 @@ def test_aws_target_stack_name_is_app_plus_env() -> None:
 
 def test_aws_target_stack_config_wires_region() -> None:
     """`stack_config` exposes `aws:region` when an env region is set."""
-    from skaal.binding.model import Environment
+    from skaal.resources import Environment
 
     env = Environment(project="test", name="prod", target=Target.AWS, region="us-west-2")
     assert TARGET.stack_config(env) == {"aws:region": "us-west-2"}

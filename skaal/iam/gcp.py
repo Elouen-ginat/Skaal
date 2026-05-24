@@ -22,11 +22,11 @@ from typing import Any, cast
 import pulumi
 import pulumi_gcp as gcp
 
-from skaal.binding.model import PlannedResource
 from skaal.deploy._protocol import SynthContext
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.iam.actions import roles_for
 from skaal.iam.identity import RuntimeIdentity
+from skaal.resources import PlannedResource
 
 
 @dataclass(frozen=True)

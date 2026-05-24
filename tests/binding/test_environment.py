@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from skaal.binding.model import Environment, Target
 from skaal.errors import SkaalConfigError
+from skaal.resources import Environment, Target
 
 
 def test_missing_file_returns_local_baseline(tmp_path: Path) -> None:

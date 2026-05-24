@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from skaal.binding.model import Environment, Plan, Target
 from skaal.preflight.api_requirements import ApiRequirementSet, compute_requirements
 from skaal.preflight.aws import PreflightFinding, PreflightReport, preflight_aws_target
 from skaal.preflight.docker import ensure_docker_ready
 from skaal.preflight.gcp import preflight_gcp_target
+from skaal.resources import Environment, Plan, Target
 
 __all__ = [
     "ApiRequirementSet",

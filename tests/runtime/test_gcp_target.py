@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 from skaal.runtime._registry import get_runtime_target
 from skaal.runtime.gcp.target import GCP_RUNTIME_TARGET_NAME
 

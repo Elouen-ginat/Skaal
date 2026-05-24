@@ -11,7 +11,10 @@ See ADR 028 §6.2 and ADR 030 for the design.
 from __future__ import annotations
 
 from skaal.inference.fingerprint import fingerprint_plan, fingerprint_resource
-from skaal.inference.model import (
+from skaal.inference.walk import blueprint
+from skaal.permissions import Permission, PermissionSet, PermissionVerb
+from skaal.permissions.infer import infer_permissions
+from skaal.resources import (
     Blueprint,
     BlueprintResource,
     Edge,
@@ -21,9 +24,6 @@ from skaal.inference.model import (
     SchemaRef,
     SourceLocation,
 )
-from skaal.inference.walk import blueprint
-from skaal.permissions import Permission, PermissionSet, PermissionVerb
-from skaal.permissions.infer import infer_permissions
 
 __all__ = [
     "Blueprint",

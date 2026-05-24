@@ -34,13 +34,12 @@ import pulumi
 import pulumi_aws as aws
 import pulumi_docker as docker
 
-from skaal.binding.model import PlannedResource
 from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.build import _artifact_slug_for
 from skaal.iam import iam_role_for, plan_identities
 from skaal.iam.aws import PlannedRole
-from skaal.inference.model import ResourceKind
+from skaal.resources import PlannedResource, ResourceKind
 
 
 @dataclass(frozen=True)

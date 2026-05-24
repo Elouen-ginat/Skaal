@@ -30,11 +30,10 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from skaal.binding.model import Target
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind, Target
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment, PlannedResource
+    from skaal.resources import Environment, PlannedResource
 
 
 class SkaalTags(BaseModel):

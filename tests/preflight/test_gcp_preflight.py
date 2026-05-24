@@ -18,7 +18,6 @@ from google.cloud.service_usage_v1.types import State
 
 import skaal.preflight.gcp as gcp_preflight
 from skaal import App, Store
-from skaal.binding.model import BackendConfig, Environment, LockFile, Target
 from skaal.errors import SkaalDeployError
 from skaal.preflight.gcp import (
     gcp_batch_enable_services,
@@ -26,6 +25,7 @@ from skaal.preflight.gcp import (
     gcp_required_services,
     preflight_gcp_target,
 )
+from skaal.resources import BackendConfig, Environment, LockFile, Target
 
 # ── Fixtures ───────────────────────────────────────────────────────────────
 

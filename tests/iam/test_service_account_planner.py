@@ -11,23 +11,21 @@ import pytest
 pulumi = pytest.importorskip("pulumi")
 pytest.importorskip("pulumi_gcp")
 
-from skaal.binding.model import (  # noqa: E402
-    BackendConfig,
-    Environment,
-    Plan,
-    PlannedResource,
-    Target,
-)
 from skaal.deploy._protocol import SynthContext, SynthResult  # noqa: E402
 from skaal.deploy.gcp._config import GcpConfig  # noqa: E402
 from skaal.iam import RuntimeIdentity, service_account_for  # noqa: E402
-from skaal.inference.model import (  # noqa: E402
+from skaal.permissions import Permission, PermissionSet, PermissionVerb  # noqa: E402
+from skaal.resources import (  # noqa: E402  # noqa: E402
+    BackendConfig,
     BlueprintResource,
+    Environment,
     Overrides,
+    Plan,
+    PlannedResource,
     ResourceKind,
     SourceLocation,
+    Target,
 )
-from skaal.permissions import Permission, PermissionSet, PermissionVerb  # noqa: E402
 
 
 class _Mocks(pulumi.runtime.Mocks):

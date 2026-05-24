@@ -34,7 +34,7 @@ from skaal.deploy.aws._where import (
     rds_cluster_console_url,
     rds_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class PostgresSynth(SynthModule[AwsConfig]):

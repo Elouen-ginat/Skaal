@@ -21,7 +21,7 @@ from skaal.deploy._protocol import (
 )
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.aws._where import AWS_DYNAMODB_TABLE, WHERE_PRIMARY, dynamodb_console_url
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class DynamoDBSynth(SynthModule[AwsConfig]):

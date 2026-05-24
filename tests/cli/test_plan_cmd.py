@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from skaal.binding.model import LockEntry, LockFile
 from skaal.cli._load import load_app, load_plan
 from skaal.cli.main import app
+from skaal.resources import LockEntry, LockFile
 
 runner = CliRunner()
 

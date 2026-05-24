@@ -20,10 +20,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 from rich.console import Console
 
-from skaal.binding.model import Environment, Plan
 from skaal.errors import MissingExtraError, SkaalDeployError
 from skaal.iam.identity import RuntimeIdentity
 from skaal.iam.planner import plan_identities
+from skaal.resources import Environment, Plan
 
 # `boto3` carries no first-party stubs and the optional-extras `mypy-boto3-*`
 # stubs aren't an install-time guarantee, so the STS / IAM clients are typed
