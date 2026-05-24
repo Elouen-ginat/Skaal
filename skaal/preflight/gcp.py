@@ -11,10 +11,11 @@ from typing import TYPE_CHECKING, cast
 
 from rich.console import Console
 
-from skaal.binding.model import Environment, Plan
+from skaal.binding.model import Environment, Plan, Target
+from skaal.binding.registry import all_entries
 from skaal.deploy.gcp._project import resolve_gcp_project
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.inference.model import ResourceKind
+from skaal.preflight.api_requirements import compute_requirements
 
 if TYPE_CHECKING:
     from google.auth.credentials import Credentials
@@ -27,28 +28,7 @@ __all__ = [
     "preflight_gcp_target",
 ]
 
-_BASE_GCP_REQUIRED_SERVICES: tuple[str, ...] = (
-    "serviceusage.googleapis.com",
-    "compute.googleapis.com",
-    "run.googleapis.com",
-    "artifactregistry.googleapis.com",
-    "iam.googleapis.com",
-)
-_OPTIONAL_GCP_REQUIRED_SERVICES: frozenset[str] = frozenset(
-    {
-        "bigquery.googleapis.com",
-        "cloudscheduler.googleapis.com",
-        "cloudtasks.googleapis.com",
-        "firestore.googleapis.com",
-        "pubsub.googleapis.com",
-        "secretmanager.googleapis.com",
-        "sqladmin.googleapis.com",
-        "storage.googleapis.com",
-    }
-)
-_KNOWN_GCP_DEPLOY_SERVICES: frozenset[str] = frozenset(
-    (*_BASE_GCP_REQUIRED_SERVICES, *_OPTIONAL_GCP_REQUIRED_SERVICES)
-)
+_BASE_GCP_REQUIRED_SERVICES: tuple[str, ...] = ("serviceusage.googleapis.com",)
 
 
 def preflight_gcp_target(bound: Plan, env: Environment) -> None:
@@ -195,36 +175,15 @@ def gcp_required_services(bound: Plan) -> tuple[str, ...]:
     """Return the set of GCP APIs required by the current bound plan."""
     services: dict[str, None] = dict.fromkeys(_BASE_GCP_REQUIRED_SERVICES)
 
-    for resource in bound.resources:
-        if resource.external:
-            continue
-
-        kind = resource.inferred.kind
-        if kind is ResourceKind.STORE:
-            services["firestore.googleapis.com"] = None
-        elif kind is ResourceKind.BLOB:
-            services["storage.googleapis.com"] = None
-        elif kind is ResourceKind.CHANNEL:
-            services["pubsub.googleapis.com"] = None
-        elif kind is ResourceKind.SECRET:
-            services["secretmanager.googleapis.com"] = None
-        elif kind is ResourceKind.SCHEDULE:
-            services["cloudscheduler.googleapis.com"] = None
-        elif kind is ResourceKind.JOB:
-            services["cloudtasks.googleapis.com"] = None
-        elif kind is ResourceKind.RELATIONAL:
-            if resource.backend == "bigquery":
-                services["bigquery.googleapis.com"] = None
-            elif resource.backend == "postgres":
-                services["sqladmin.googleapis.com"] = None
-                services["secretmanager.googleapis.com"] = None
+    for service in compute_requirements(bound).services_for(Target.GCP):
+        services[service] = None
 
     return tuple(services)
 
 
 def _validated_gcp_service_name(service: str) -> str:
     """Return `service` when it is one of Skaal's known deploy-time APIs."""
-    if service in _KNOWN_GCP_DEPLOY_SERVICES:
+    if service in _known_gcp_deploy_services():
         return service
 
     msg = (
@@ -232,6 +191,15 @@ def _validated_gcp_service_name(service: str) -> str:
         "This is an internal Skaal bug."
     )
     raise SkaalDeployError(msg)
+
+
+def _known_gcp_deploy_services() -> frozenset[str]:
+    services = set(_BASE_GCP_REQUIRED_SERVICES)
+    for entry in all_entries():
+        for requirement in entry.api_requirements:
+            if requirement.target is Target.GCP:
+                services.add(requirement.service)
+    return frozenset(services)
 
 
 def gcp_disabled_services(

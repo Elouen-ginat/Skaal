@@ -16,6 +16,7 @@
     "skaal/backends/file_blob_backend.py",
     "skaal/secrets/aws.py",
     "skaal/secrets/gcp.py",
+    "skaal/preflight/aws.py",
     "skaal/runtime/local.py",
     "skaal/types/cli.py",
     "skaal/backends/dynamodb_backend.py",

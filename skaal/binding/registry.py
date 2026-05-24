@@ -89,6 +89,15 @@ class BackendDefault(BaseModel):
     target: Target
 
 
+class ApiRequirement(BaseModel):
+    """One target-scoped control-plane API a backend requires."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    target: Target
+    service: str
+
+
 def _backend_defaults() -> frozenset[BackendDefault]:
     return frozenset()
 
@@ -108,6 +117,7 @@ class BackendSpec(BaseModel):
     capabilities: BackendCapabilities = BackendCapabilities()
     options_schema: type[BaseModel] = BackendOptions
     default_for: frozenset[BackendDefault] = Field(default_factory=_backend_defaults)
+    api_requirements: tuple[ApiRequirement, ...] = ()
 
     @property
     def token_class(self) -> type[Backend[Any]]:
@@ -148,6 +158,7 @@ def _entry(
     *,
     capabilities: BackendCapabilities | None = None,
     default_for: frozenset[BackendDefault] | None = None,
+    api_requirements: tuple[ApiRequirement, ...] = (),
 ) -> BackendSpec:
     return BackendSpec(
         token=token,
@@ -155,7 +166,12 @@ def _entry(
         capabilities=capabilities or BackendCapabilities(),
         options_schema=BackendOptions,
         default_for=default_for or frozenset(),
+        api_requirements=api_requirements,
     )
+
+
+def _api_requirements(*requirements: tuple[Target, str]) -> tuple[ApiRequirement, ...]:
+    return tuple(ApiRequirement(target=target, service=service) for target, service in requirements)
 
 
 def _default_cells(
@@ -191,6 +207,10 @@ REGISTRY: tuple[BackendSpec, ...] = (
             transactions=True, row_updates=True, secondary_indexes=True
         ),
         default_for=_default_cells(Postgres, Target.AWS, Target.GCP),
+        api_requirements=_api_requirements(
+            (Target.GCP, "secretmanager.googleapis.com"),
+            (Target.GCP, "sqladmin.googleapis.com"),
+        ),
     ),
     _entry(
         Redis,
@@ -208,9 +228,15 @@ REGISTRY: tuple[BackendSpec, ...] = (
         _GCP,
         capabilities=BackendCapabilities(secondary_indexes=True),
         default_for=_default_cells(Firestore, Target.GCP),
+        api_requirements=_api_requirements((Target.GCP, "firestore.googleapis.com")),
     ),
     _entry(S3, _AWS, default_for=_default_cells(S3, Target.AWS)),
-    _entry(Gcs, _GCP, default_for=_default_cells(Gcs, Target.GCP)),
+    _entry(
+        Gcs,
+        _GCP,
+        default_for=_default_cells(Gcs, Target.GCP),
+        api_requirements=_api_requirements((Target.GCP, "storage.googleapis.com")),
+    ),
     _entry(FilesystemBlob, _LOCAL, default_for=_default_cells(FilesystemBlob, Target.LOCAL)),
     _entry(
         InProcessChannel,
@@ -230,10 +256,21 @@ REGISTRY: tuple[BackendSpec, ...] = (
         _GCP,
         capabilities=BackendCapabilities(streaming=True),
         default_for=_default_cells(Pubsub, Target.GCP),
+        api_requirements=_api_requirements((Target.GCP, "pubsub.googleapis.com")),
     ),
     _entry(Asyncio, _LOCAL, default_for=_default_cells(Asyncio, Target.LOCAL)),
     _entry(Lambda, _AWS, default_for=_default_cells(Lambda, Target.AWS)),
-    _entry(CloudRun, _GCP, default_for=_default_cells(CloudRun, Target.GCP)),
+    _entry(
+        CloudRun,
+        _GCP,
+        default_for=_default_cells(CloudRun, Target.GCP),
+        api_requirements=_api_requirements(
+            (Target.GCP, "artifactregistry.googleapis.com"),
+            (Target.GCP, "compute.googleapis.com"),
+            (Target.GCP, "iam.googleapis.com"),
+            (Target.GCP, "run.googleapis.com"),
+        ),
+    ),
     _entry(Uvicorn, _LOCAL, default_for=_default_cells(Uvicorn, Target.LOCAL)),
     _entry(ApigwLambda, _AWS, default_for=_default_cells(ApigwLambda, Target.AWS)),
     _entry(Apscheduler, _LOCAL, default_for=_default_cells(Apscheduler, Target.LOCAL)),
@@ -246,12 +283,26 @@ REGISTRY: tuple[BackendSpec, ...] = (
         CloudSchedulerCloudRun,
         _GCP,
         default_for=_default_cells(CloudSchedulerCloudRun, Target.GCP),
+        api_requirements=_api_requirements(
+            (Target.GCP, "artifactregistry.googleapis.com"),
+            (Target.GCP, "cloudscheduler.googleapis.com"),
+            (Target.GCP, "compute.googleapis.com"),
+            (Target.GCP, "iam.googleapis.com"),
+            (Target.GCP, "run.googleapis.com"),
+        ),
     ),
     _entry(SqsLambdaWorker, _AWS, default_for=_default_cells(SqsLambdaWorker, Target.AWS)),
     _entry(
         CloudTasksCloudRun,
         _GCP,
         default_for=_default_cells(CloudTasksCloudRun, Target.GCP),
+        api_requirements=_api_requirements(
+            (Target.GCP, "artifactregistry.googleapis.com"),
+            (Target.GCP, "cloudtasks.googleapis.com"),
+            (Target.GCP, "compute.googleapis.com"),
+            (Target.GCP, "iam.googleapis.com"),
+            (Target.GCP, "run.googleapis.com"),
+        ),
     ),
     _entry(DotenvSecret, _LOCAL, default_for=_default_cells(DotenvSecret, Target.LOCAL)),
     _entry(
@@ -263,11 +314,13 @@ REGISTRY: tuple[BackendSpec, ...] = (
         GcpSecretManager,
         _GCP,
         default_for=_default_cells(GcpSecretManager, Target.GCP),
+        api_requirements=_api_requirements((Target.GCP, "secretmanager.googleapis.com")),
     ),
     _entry(
         BigQuery,
         frozenset({Target.LOCAL, Target.GCP}),
         capabilities=BackendCapabilities(partitioning=True, row_updates=False),
+        api_requirements=_api_requirements((Target.GCP, "bigquery.googleapis.com")),
     ),
 )
 
