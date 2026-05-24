@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
-from skaal.binding.model import Target
+from skaal.resources._models import Target
 
 
 class ApiRequirement(BaseModel):

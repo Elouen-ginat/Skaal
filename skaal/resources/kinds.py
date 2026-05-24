@@ -10,7 +10,7 @@ declaration.
 from __future__ import annotations
 
 # Re-export the existing enum so callers can `from skaal.resources import ResourceKind`.
-from skaal.inference.model import ResourceKind
+from skaal.resources._models import ResourceKind
 
 STORAGE_KINDS: frozenset[ResourceKind] = frozenset(
     {

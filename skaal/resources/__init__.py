@@ -6,44 +6,41 @@ collects the new types introduced by ADR 043 (`ConnectionDescriptor`,
 `BackendWiring`, `IamAction`, `GcpRoleSpec`, `EnvVarKey`,
 `ApiRequirement`, `ApiRequirementSet`, `SecretRef`, `SecretProvider`,
 `Artefact`, `ArtefactPlan`, the `STORAGE_KINDS` / `COMPUTE_KINDS`
-membership sets, and the typed-id normalisers) alongside the existing
-model types they sit next to.
+membership sets, and the typed-id normalisers) together with the
+model classes that previously lived under `skaal.inference.model` and
+`skaal.binding.model`.
 
-The legacy class names exposed by `skaal.inference.model` and
-`skaal.binding.model` are re-exported here under their ADR-043 names —
-`Resource` (was `BlueprintResource`), `BoundResource` (was
-`PlannedResource`), `BoundPlan` (was `Plan`) — so new call sites can
-import the new vocabulary from one package while the existing modules
-continue to function. The deletion of `inference.model` / `binding.model`
-per ADR 043 §3.1 is staged across subsequent commits.
+The Phase 9 staging step moved the class definitions into
+`skaal.resources._models`; the legacy modules are now thin re-export
+shims pending the consumer-side import sweep that will let them be
+deleted. The ADR-043 names (`Resource`, `BoundResource`, `BoundPlan`)
+are exported here as aliases over the legacy names (`BlueprintResource`,
+`PlannedResource`, `Plan`) so new call sites can adopt the new
+vocabulary immediately.
 """
 
 from __future__ import annotations
 
-from skaal.binding.model import (
-    EnvOverride,
-    Target,
-)
-from skaal.binding.model import (
-    Plan as BoundPlan,
-)
-from skaal.binding.model import (
-    PlannedResource as BoundResource,
-)
-from skaal.inference.model import (
-    Blueprint,
-    Edge,
-    EdgeKind,
-    Overrides,
-    SchemaRef,
-    SourceLocation,
-)
-from skaal.inference.model import (
-    BlueprintResource as Resource,
-)
 from skaal.resources._identifiers import (
     _normalize_backend_to_name,
     _normalize_target_to_id,
+)
+from skaal.resources._models import (
+    Blueprint,
+    BlueprintResource,
+    Edge,
+    EdgeKind,
+    Environment,
+    EnvOverride,
+    LockEntry,
+    LockFile,
+    Overrides,
+    Plan,
+    PlannedResource,
+    ResourceKind,
+    SchemaRef,
+    SourceLocation,
+    Target,
 )
 from skaal.resources.apis import ApiRequirement, ApiRequirementSet
 from skaal.resources.artefact import Artefact, ArtefactPlan
@@ -55,8 +52,14 @@ from skaal.resources.connection import (
     IamAction,
     RuntimeOptionValue,
 )
-from skaal.resources.kinds import COMPUTE_KINDS, STORAGE_KINDS, ResourceKind
+from skaal.resources.kinds import COMPUTE_KINDS, STORAGE_KINDS
 from skaal.resources.secret import SecretProvider, SecretRef, secret
+
+# ADR-043 canonical names exposed as aliases over the legacy class names.
+# Renaming the class definitions themselves is the next staging step.
+Resource = BlueprintResource
+BoundResource = PlannedResource
+BoundPlan = Plan
 
 __all__ = [
     "COMPUTE_KINDS",
@@ -67,6 +70,7 @@ __all__ = [
     "ArtefactPlan",
     "BackendWiring",
     "Blueprint",
+    "BlueprintResource",
     "BoundPlan",
     "BoundResource",
     "ConnectionDescriptor",
@@ -74,9 +78,14 @@ __all__ = [
     "EdgeKind",
     "EnvOverride",
     "EnvVarKey",
+    "Environment",
     "GcpRoleSpec",
     "IamAction",
+    "LockEntry",
+    "LockFile",
     "Overrides",
+    "Plan",
+    "PlannedResource",
     "Resource",
     "ResourceKind",
     "RuntimeOptionValue",
