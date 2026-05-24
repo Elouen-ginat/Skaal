@@ -36,16 +36,16 @@ from skaal.errors import (
 )
 from skaal.resources import (
     Blueprint,
-    BlueprintResource,
+    BoundPlan,
+    BoundResource,
     Environment,
     LockFile,
-    Plan,
-    PlannedResource,
+    Resource,
     Target,
 )
 
 
-def plan(plan: Blueprint, env: Environment, lock: LockFile) -> Plan:
+def plan(plan: Blueprint, env: Environment, lock: LockFile) -> BoundPlan:
     """Bind every resource in ``plan`` to one concrete backend.
 
     Args:
@@ -66,7 +66,7 @@ def plan(plan: Blueprint, env: Environment, lock: LockFile) -> Plan:
         UnknownBackendError: A string in the env or lock did not resolve to a token.
     """
     bound = tuple(_bind_resource(res, env, lock) for res in plan.resources)
-    skeleton = Plan(
+    skeleton = BoundPlan(
         app=plan.app,
         environment=env.name,
         resources=bound,
@@ -76,7 +76,7 @@ def plan(plan: Blueprint, env: Environment, lock: LockFile) -> Plan:
     return skeleton.model_copy(update={"bound_fingerprint": _bound_fingerprint(skeleton)})
 
 
-def _bound_fingerprint(plan: Plan) -> str:
+def _bound_fingerprint(plan: BoundPlan) -> str:
     """Compute the 16-hex-char fingerprint of ``plan`` (excluding itself)."""
     data = plan.model_dump(
         mode="json",
@@ -91,7 +91,7 @@ def _bound_fingerprint(plan: Plan) -> str:
     return hashlib.sha256(canonical).hexdigest()[:16]
 
 
-def _bind_resource(res: BlueprintResource, env: Environment, lock: LockFile) -> PlannedResource:
+def _bind_resource(res: Resource, env: Environment, lock: LockFile) -> BoundResource:
     pinned_backend = res.overrides.backend
     lock_entry = lock.entries.get((env.name, res.id))
     env_override = env.overrides.get(res.id)
@@ -143,7 +143,7 @@ def _bind_resource(res: BlueprintResource, env: Environment, lock: LockFile) -> 
     return _build(res, entry, env, pinned=False)
 
 
-def _validate(entry: BackendSpec, res: BlueprintResource, env: Environment) -> None:
+def _validate(entry: BackendSpec, res: Resource, env: Environment) -> None:
     if env.target not in entry.targets:
         raise BackendNotAvailableForTarget(entry.token_class.name, env.target.value)
     if res.kind.value not in entry.token_class.kinds:
@@ -151,17 +151,17 @@ def _validate(entry: BackendSpec, res: BlueprintResource, env: Environment) -> N
 
 
 def _build(
-    res: BlueprintResource,
+    res: Resource,
     entry: BackendSpec,
     env: Environment,
     *,
     pinned: bool,
     region: str | None = None,
     options: dict[str, str] | None = None,
-) -> PlannedResource:
+) -> BoundResource:
     external = res.overrides.external
     external_name = res.overrides.external_name
-    return PlannedResource(
+    return BoundResource(
         inferred=res,
         backend=entry.token_class.name,
         region=region if region is not None else env.region,

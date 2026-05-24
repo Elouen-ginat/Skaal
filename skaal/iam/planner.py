@@ -1,6 +1,6 @@
 """Identity planner — group compute resources into `RuntimeIdentity`s.
 
-ADR 043 §2.6. Walks a bound `Plan`, picks the compute resources, and
+ADR 043 §2.6. Walks a bound `BoundPlan`, picks the compute resources, and
 either:
 
 - emits one `RuntimeIdentity` per resource (default), or
@@ -23,7 +23,7 @@ from collections import OrderedDict
 
 from skaal.iam.identity import RuntimeIdentity
 from skaal.permissions import Permission, PermissionSet
-from skaal.resources import Plan, ResourceKind
+from skaal.resources import BoundPlan, ResourceKind
 
 _COMPUTE_KINDS: frozenset[ResourceKind] = frozenset(
     {
@@ -35,7 +35,7 @@ _COMPUTE_KINDS: frozenset[ResourceKind] = frozenset(
 )
 
 
-def plan_identities(plan: Plan) -> tuple[RuntimeIdentity, ...]:
+def plan_identities(plan: BoundPlan) -> tuple[RuntimeIdentity, ...]:
     """Group `plan`'s compute resources into one `RuntimeIdentity` per identity slot.
 
     Default — no `identity=` decorator kwarg — produces one identity per

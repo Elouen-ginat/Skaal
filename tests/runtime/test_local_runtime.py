@@ -11,10 +11,10 @@ from skaal.binding import plan as build_plan
 from skaal.errors import RuntimeAdapterMissing
 from skaal.resources import (
     Blueprint,
-    BlueprintResource,
     Environment,
     LockFile,
     Overrides,
+    Resource,
     ResourceKind,
     SourceLocation,
     Target,
@@ -114,8 +114,8 @@ def test_runtime_raises_on_unsupported_backend() -> None:
     current_blueprint = Blueprint(
         app="svc",
         resources=(
-            BlueprintResource(
-                id=BlueprintResource.id_for(Cache),
+            Resource(
+                id=Resource.id_for(Cache),
                 kind=ResourceKind.STORE,
                 source=SourceLocation.from_object(Cache),
                 overrides=Overrides(backend="dynamodb"),

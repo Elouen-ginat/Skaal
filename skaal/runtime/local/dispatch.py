@@ -9,11 +9,11 @@ from skaal.resources import ResourceKind
 from skaal.runtime._registry import get_runtime_target
 
 if TYPE_CHECKING:
-    from skaal.resources import PlannedResource
+    from skaal.resources import BoundResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 
-AdapterFn = Callable[["LocalRuntime", "PlannedResource", Any], None]
+AdapterFn = Callable[["LocalRuntime", "BoundResource", Any], None]
 
 
 LOCAL_DISPATCH: dict[ResourceKind, AdapterFn] = get_runtime_target("local").kind_adapters

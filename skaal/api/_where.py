@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias, cast
 from skaal.deploy import get_target
 from skaal.deploy._protocol import ConsoleUrlResolver
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.resources import Environment, Plan, PlannedResource, ResourceKind, Target
+from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 
 if TYPE_CHECKING:
     from skaal.deploy._protocol import DeployTarget
@@ -30,14 +30,14 @@ _RESOURCE_TYPE_PREFERENCES: dict[Target, dict[ResourceKind, tuple[str, ...]]] = 
 class Location:
     """One resolved deployed-resource location."""
 
-    resource: PlannedResource
+    resource: BoundResource
     stack_name: str
     provider_type: str
     console_url: str
     physical_id: str | None
 
 
-def resolve_where(resource_id: str, bound: Plan, env: Environment) -> Location:
+def resolve_where(resource_id: str, bound: BoundPlan, env: Environment) -> Location:
     """Resolve `resource_id` to its cloud-console URL.
 
     Args:
@@ -71,7 +71,7 @@ def resolve_where(resource_id: str, bound: Plan, env: Environment) -> Location:
     )
 
 
-def _bound_resource(resource_id: str, bound: Plan) -> PlannedResource:
+def _bound_resource(resource_id: str, bound: BoundPlan) -> BoundResource:
     for resource in bound.resources:
         if resource.inferred.id == resource_id:
             return resource
@@ -83,7 +83,7 @@ def _bound_resource(resource_id: str, bound: Plan) -> PlannedResource:
     )
 
 
-def _stack_name(bound: Plan, env: Environment) -> str:
+def _stack_name(bound: BoundPlan, env: Environment) -> str:
     try:
         target = get_target(env.target)
     except Exception:
@@ -91,7 +91,7 @@ def _stack_name(bound: Plan, env: Environment) -> str:
     return target.stack_name(bound, env)
 
 
-def _load_stack_deployment(bound: Plan, env: Environment, *, stack_name: str) -> StackMapping:
+def _load_stack_deployment(bound: BoundPlan, env: Environment, *, stack_name: str) -> StackMapping:
     try:
         from pulumi import automation as auto
     except ImportError as exc:
@@ -122,7 +122,7 @@ def _load_stack_deployment(bound: Plan, env: Environment, *, stack_name: str) ->
 
 
 def _select_deployed_resource(
-    resource: PlannedResource,
+    resource: BoundResource,
     deployment: StackMapping,
     *,
     target: Target,

@@ -26,7 +26,7 @@ from skaal.resources import Environment, LockFile
 from skaal.stubs import StubManifest, discover_app, emit_stubs
 
 if TYPE_CHECKING:
-    from skaal.resources import Plan
+    from skaal.resources import BoundPlan
 
 StubSource: TypeAlias = str | Path
 
@@ -36,7 +36,7 @@ class BuildResult:
     """Result of `skaal.api.build`."""
 
     app_spec: AppSpec
-    bound: Plan
+    bound: BoundPlan
     env: Environment
     build_dir: Path
     manifest: BuildManifest

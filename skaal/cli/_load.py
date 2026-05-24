@@ -29,7 +29,7 @@ from skaal.settings import get_settings
 
 if TYPE_CHECKING:
     from skaal.app import App
-    from skaal.resources import Environment, Plan
+    from skaal.resources import BoundPlan, Environment
 
 
 @dataclass(frozen=True)
@@ -97,7 +97,7 @@ class LoadedPlan:
     double-load that the previous tuple shape encouraged.
     """
 
-    bound: Plan
+    bound: BoundPlan
     env: Environment
 
 
@@ -176,7 +176,7 @@ def load_bound_plan(
     *,
     lock_path: Path | None = None,
     fallback_env: str = "local",
-) -> Plan:
+) -> BoundPlan:
     """Walk ``blueprint → app.envs[name] → LockFile.load → plan`` for an app."""
     return load_plan(
         skaal_app,

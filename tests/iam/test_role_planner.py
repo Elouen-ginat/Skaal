@@ -18,11 +18,11 @@ from skaal.deploy.aws._config import AwsConfig  # noqa: E402
 from skaal.iam import RuntimeIdentity, iam_role_for  # noqa: E402
 from skaal.permissions import Permission, PermissionSet, PermissionVerb  # noqa: E402
 from skaal.resources import (  # noqa: E402  # noqa: E402
-    BlueprintResource,
+    BoundPlan,
+    BoundResource,
     Environment,
     Overrides,
-    Plan,
-    PlannedResource,
+    Resource,
     ResourceKind,
     SourceLocation,
     Target,
@@ -57,17 +57,17 @@ def _planned(
     kind: ResourceKind,
     backend: str,
     permissions: tuple[Permission, ...] = (),
-) -> PlannedResource:
-    resource = BlueprintResource(
+) -> BoundResource:
+    resource = Resource(
         id=f"app.main:{qualname}",
         kind=kind,
         source=SourceLocation(module="app.main", qualname=qualname, file="x", line=1),
         overrides=Overrides(permissions=PermissionSet(permissions=permissions)),
     )
-    return PlannedResource(inferred=resource, backend=backend, pinned=False)
+    return BoundResource(inferred=resource, backend=backend, pinned=False)
 
 
-def _context(plan: Plan, resource: PlannedResource) -> SynthContext[AwsConfig]:
+def _context(plan: BoundPlan, resource: BoundResource) -> SynthContext[AwsConfig]:
     env = Environment(
         project="test",
         name="prod",
@@ -94,7 +94,7 @@ def test_iam_role_for_emits_scoped_inline_policy() -> None:
         backend="lambda",
         permissions=(Permission(verb=PermissionVerb.READ, target=sessions.inferred.id),),
     )
-    plan = Plan(app="svc", environment="prod", resources=(sessions, login))
+    plan = BoundPlan(app="svc", environment="prod", resources=(sessions, login))
     identity = RuntimeIdentity(
         id=login.inferred.id,
         permissions=login.inferred.overrides.permissions,
@@ -129,7 +129,7 @@ def test_iam_role_for_emits_scoped_inline_policy() -> None:
 
 def test_iam_role_for_existing_arn_skips_role_creation() -> None:
     login = _planned(qualname="login", kind=ResourceKind.FUNCTION, backend="lambda")
-    plan = Plan(app="svc", environment="prod", resources=(login,))
+    plan = BoundPlan(app="svc", environment="prod", resources=(login,))
     identity = RuntimeIdentity(
         id=login.inferred.id,
         bound_to=(login.inferred.id,),

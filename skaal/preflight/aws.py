@@ -23,7 +23,7 @@ from rich.console import Console
 from skaal.errors import MissingExtraError, SkaalDeployError
 from skaal.iam.identity import RuntimeIdentity
 from skaal.iam.planner import plan_identities
-from skaal.resources import Environment, Plan
+from skaal.resources import BoundPlan, Environment
 
 # `boto3` carries no first-party stubs and the optional-extras `mypy-boto3-*`
 # stubs aren't an install-time guarantee, so the STS / IAM clients are typed
@@ -81,7 +81,7 @@ _STORAGE_CREATE_ACTIONS: dict[str, str] = {
 }
 
 
-def preflight_aws_target(bound: Plan, env: Environment) -> PreflightReport:
+def preflight_aws_target(bound: BoundPlan, env: Environment) -> PreflightReport:
     """Pre-Pulumi checks for AWS deploys (ADR 043 §6.3).
 
     Blocking findings raise `SkaalDeployError` after every check has run,
@@ -325,7 +325,9 @@ def _simulate_action(
     return True
 
 
-def _identities_with_env_overrides(bound: Plan, env: Environment) -> tuple[RuntimeIdentity, ...]:
+def _identities_with_env_overrides(
+    bound: BoundPlan, env: Environment
+) -> tuple[RuntimeIdentity, ...]:
     """Apply `env.identities[<id>].existing_arn` onto the planned identities.
 
     Mirrors what `LambdaSynth` does at synth time so the preflight evaluates
@@ -343,6 +345,6 @@ def _identities_with_env_overrides(bound: Plan, env: Environment) -> tuple[Runti
     return tuple(result)
 
 
-def _backends_in_plan(bound: Plan) -> frozenset[str]:
+def _backends_in_plan(bound: BoundPlan) -> frozenset[str]:
     """Return the set of non-external backend names referenced in the plan."""
     return frozenset(r.backend for r in bound.resources if not r.external)

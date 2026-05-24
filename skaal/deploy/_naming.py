@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import hashlib
 
-from skaal.resources import PlannedResource
+from skaal.resources import BoundResource
 
 
-def resource_slug(resource: PlannedResource) -> str:
+def resource_slug(resource: BoundResource) -> str:
     """Return a filesystem-safe slug for a bound resource.
 
     Lowercased so the slug also satisfies GCP resource-id constraints
@@ -21,7 +21,7 @@ def resource_slug(resource: PlannedResource) -> str:
     return f"{safe}-{digest}"
 
 
-def resource_slug_key(resource: PlannedResource) -> str:
+def resource_slug_key(resource: BoundResource) -> str:
     """Return the upper-case env-var token derived from `resource_slug`."""
     return resource_slug(resource).replace("-", "_").upper()
 

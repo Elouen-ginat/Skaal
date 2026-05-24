@@ -7,8 +7,8 @@ from typing import cast
 
 from skaal import App, FunctionRef
 from skaal.resources import (
-    BlueprintResource,
     Overrides,
+    Resource,
     ResourceKind,
     SourceLocation,
 )
@@ -25,7 +25,7 @@ def _inferred_id(target: object) -> str:
 
 def _build_ref(*, overrides: Overrides | None = None) -> FunctionRef[..., str]:
     overrides = overrides or Overrides()
-    inferred = BlueprintResource(
+    inferred = Resource(
         id="m:_example",
         kind=ResourceKind.FUNCTION,
         source=SourceLocation.from_object(_example),

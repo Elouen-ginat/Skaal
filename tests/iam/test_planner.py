@@ -5,10 +5,10 @@ from __future__ import annotations
 from skaal.iam import plan_identities
 from skaal.permissions import Permission, PermissionSet, PermissionVerb
 from skaal.resources import (
-    BlueprintResource,
+    BoundPlan,
+    BoundResource,
     Overrides,
-    Plan,
-    PlannedResource,
+    Resource,
     ResourceKind,
     SourceLocation,
 )
@@ -20,8 +20,8 @@ def _resource(
     kind: ResourceKind = ResourceKind.FUNCTION,
     identity: str | None = None,
     permissions: tuple[Permission, ...] = (),
-) -> BlueprintResource:
-    return BlueprintResource(
+) -> Resource:
+    return Resource(
         id=f"app.main:{qualname}",
         kind=kind,
         source=SourceLocation(module="app.main", qualname=qualname, file="?", line=1),
@@ -32,12 +32,12 @@ def _resource(
     )
 
 
-def _planned(resource: BlueprintResource, *, backend: str = "lambda") -> PlannedResource:
-    return PlannedResource(inferred=resource, backend=backend, pinned=False)
+def _planned(resource: Resource, *, backend: str = "lambda") -> BoundResource:
+    return BoundResource(inferred=resource, backend=backend, pinned=False)
 
 
-def _plan(*planned: PlannedResource) -> Plan:
-    return Plan(app="svc", environment="prod", resources=planned)
+def _plan(*planned: BoundResource) -> BoundPlan:
+    return BoundPlan(app="svc", environment="prod", resources=planned)
 
 
 def test_plan_identities_default_one_per_resource() -> None:

@@ -33,7 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from skaal.resources import ResourceKind, Target
 
 if TYPE_CHECKING:
-    from skaal.resources import Environment, PlannedResource
+    from skaal.resources import BoundResource, Environment
 
 
 class SkaalTags(BaseModel):
@@ -59,7 +59,7 @@ class SkaalTags(BaseModel):
     @classmethod
     def for_resource(
         cls,
-        resource: PlannedResource,
+        resource: BoundResource,
         env: Environment,
         fingerprint: str,
     ) -> SkaalTags:
@@ -174,7 +174,7 @@ class Artefact(BaseModel):
 
 
 class ArtefactPlan(BaseModel):
-    """The grouped artefact view of a deployable `Plan`."""
+    """The grouped artefact view of a deployable `BoundPlan`."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -194,7 +194,7 @@ class ManifestResourceEntry(BaseModel):
     external: bool
 
     @classmethod
-    def for_resource(cls, resource: PlannedResource, *, slug: str) -> ManifestResourceEntry:
+    def for_resource(cls, resource: BoundResource, *, slug: str) -> ManifestResourceEntry:
         """Build an entry from a bound resource and its rendered slug."""
         return cls(
             id=resource.inferred.id,

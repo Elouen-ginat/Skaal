@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import hashlib
 
-from skaal.resources import Blueprint, BlueprintResource
+from skaal.resources import Blueprint, Resource
 from skaal.resources._models import _canonical_payload, _canonical_resource_payload
 
 _FINGERPRINT_HEX_LEN = 16
@@ -28,7 +28,7 @@ def fingerprint_plan(plan: Blueprint) -> str:
     return hashlib.sha256(payload).hexdigest()[:_FINGERPRINT_HEX_LEN]
 
 
-def fingerprint_resource(res: BlueprintResource) -> str:
+def fingerprint_resource(res: Resource) -> str:
     """Return the 16-char SHA-256 fingerprint of a single resource.
 
     Used by the binding layer (Phase 3) to detect when a resource's *shape*

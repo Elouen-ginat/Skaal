@@ -1,7 +1,7 @@
 """The binding layer (ADR 028 §6.3, ADR 031).
 
 Combines a `Blueprint` with an `Environment` and the `skaal.lock` file
-to produce a `Plan` — every resource bound to exactly one concrete
+to produce a `BoundPlan` — every resource bound to exactly one concrete
 backend by deterministic table lookup.
 
 The public surface re-exports the pydantic models, the `plan` function,
@@ -21,12 +21,12 @@ from skaal.binding.registry import (
     tokens_for,
 )
 from skaal.resources import (
+    BoundPlan,
+    BoundResource,
     Environment,
     EnvOverride,
     LockEntry,
     LockFile,
-    Plan,
-    PlannedResource,
     Target,
 )
 
@@ -35,12 +35,12 @@ __all__ = [
     "REGISTRY",
     "BackendCapabilities",
     "BackendSpec",
+    "BoundPlan",
+    "BoundResource",
     "EnvOverride",
     "Environment",
     "LockEntry",
     "LockFile",
-    "Plan",
-    "PlannedResource",
     "Target",
     "lookup",
     "lookup_token",

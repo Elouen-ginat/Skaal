@@ -81,19 +81,19 @@ def test_build_manifest_round_trip_via_json() -> None:
 
 def test_manifest_resource_entry_for_resource_builds_from_bound() -> None:
     from skaal.resources import (
-        BlueprintResource,
+        BoundResource,
         Overrides,
-        PlannedResource,
+        Resource,
         SourceLocation,
     )
 
-    inferred = BlueprintResource(
+    inferred = Resource(
         id="svc.api:greet",
         kind=ResourceKind.FUNCTION,
         source=SourceLocation(module="svc.api", qualname="greet", file="?", line=1),
         overrides=Overrides(),
     )
-    bound = PlannedResource(inferred=inferred, backend="lambda", pinned=False)
+    bound = BoundResource(inferred=inferred, backend="lambda", pinned=False)
     entry = ManifestResourceEntry.for_resource(bound, slug="greet-deadbeef")
     assert entry.id == "svc.api:greet"
     assert entry.kind is ResourceKind.FUNCTION

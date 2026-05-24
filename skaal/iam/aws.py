@@ -26,7 +26,7 @@ from skaal.deploy._protocol import SynthContext
 from skaal.deploy.aws._config import AwsConfig
 from skaal.iam.actions import actions_for
 from skaal.iam.identity import RuntimeIdentity
-from skaal.resources import PlannedResource
+from skaal.resources import BoundResource
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,7 @@ class PlannedRole:
 
 def iam_role_for(
     identity: RuntimeIdentity,
-    resources_by_id: Mapping[str, PlannedResource],
+    resources_by_id: Mapping[str, BoundResource],
     *,
     ctx: SynthContext[AwsConfig],
 ) -> PlannedRole:
@@ -111,7 +111,7 @@ def iam_role_for(
 
 def _policy_document(
     identity: RuntimeIdentity,
-    resources_by_id: Mapping[str, PlannedResource],
+    resources_by_id: Mapping[str, BoundResource],
     *,
     ctx: SynthContext[AwsConfig],
 ) -> str | None:
@@ -161,7 +161,7 @@ def _account_id(ctx: SynthContext[AwsConfig]) -> str:
     return ctx.env.account_id or "123456789012"
 
 
-def _resource_name_for(resource: PlannedResource) -> str:
+def _resource_name_for(resource: BoundResource) -> str:
     return f"skaal-{resource_slug(resource)}"
 
 

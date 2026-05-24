@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
-from skaal.resources import Plan, PlannedResource, ResourceKind
+from skaal.resources import BoundPlan, BoundResource, ResourceKind
 
 
 def _resource_sort_key(entry: ResourceMapEntry) -> tuple[str, int, str, str]:
@@ -39,7 +39,7 @@ class ResourceMapEntry(BaseModel):
     pinned: bool = False
 
     @classmethod
-    def for_resource(cls, resource: PlannedResource) -> ResourceMapEntry:
+    def for_resource(cls, resource: BoundResource) -> ResourceMapEntry:
         """Build an entry from a bound resource."""
         source = resource.inferred.source
         return cls(
@@ -69,7 +69,7 @@ class ResourceMap(BaseModel):
     resources: tuple[ResourceMapEntry, ...] = ()
 
     @classmethod
-    def for_bound_plan(cls, bound: Plan) -> ResourceMap:
+    def for_bound_plan(cls, bound: BoundPlan) -> ResourceMap:
         """Build the resource map from a bound plan."""
         entries = [ResourceMapEntry.for_resource(resource) for resource in bound.resources]
         # Sort by source location first, then by symbol name, then by id so the

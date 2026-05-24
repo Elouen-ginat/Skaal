@@ -13,11 +13,11 @@ from skaal.runtime.local.middleware import wrap_resilience
 from skaal.types.compute import ResiliencePolicies
 
 if TYPE_CHECKING:
-    from skaal.resources import PlannedResource
+    from skaal.resources import BoundResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 
-def register(runtime: LocalRuntime, bound: PlannedResource, target: Any) -> None:
+def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     if bound.external:
         return
 

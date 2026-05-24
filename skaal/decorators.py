@@ -46,8 +46,8 @@ from skaal.blob import validate_blob_model
 from skaal.permissions.infer import infer_permissions
 from skaal.permissions.verbs import Permission, PermissionSet, PermissionVerb
 from skaal.resources import (
-    BlueprintResource,
     Overrides,
+    Resource,
     ResourceKind,
     SchemaRef,
     SourceLocation,
@@ -101,7 +101,7 @@ class FunctionRef(Generic[P, R]):
         *,
         id: str,
         overrides: Overrides,
-        inferred: BlueprintResource,
+        inferred: Resource,
     ) -> None:
         self.__wrapped__ = fn
         self.id = id
@@ -209,7 +209,7 @@ def _storage_inferred(
     kind: StorageKind,
     indexes: list[SecondaryIndex] | None = None,
     external_name: str | None = None,
-) -> BlueprintResource:
+) -> Resource:
     _validate_storage_class(cls, kind=kind)
     idx = tuple(indexes or ()) if kind == "kv" else ()
     pinned_token = _extract_backend_pin(cls)
@@ -218,8 +218,8 @@ def _storage_inferred(
         external=external_name is not None,
         external_name=external_name,
     )
-    return BlueprintResource(
-        id=BlueprintResource.id_for(cls),
+    return Resource(
+        id=Resource.id_for(cls),
         kind=_STORAGE_KIND_TO_RESOURCE_KIND[kind],
         source=SourceLocation.from_object(cls),
         schema_=SchemaRef.from_class(cls),  # pyright: ignore[reportCallIssue]
@@ -234,7 +234,7 @@ def _attach_storage_inferred(
     kind: StorageKind,
     indexes: list[SecondaryIndex] | None = None,
     external_name: str | None = None,
-) -> BlueprintResource:
+) -> Resource:
     inferred = _storage_inferred(
         cls,
         kind=kind,
@@ -249,10 +249,10 @@ def _channel_inferred(
     cls: type,
     *,
     buffer: int = 1000,
-) -> BlueprintResource:
+) -> Resource:
     pinned_token = _extract_backend_pin(cls)
-    return BlueprintResource(
-        id=BlueprintResource.id_for(cls),
+    return Resource(
+        id=Resource.id_for(cls),
         kind=ResourceKind.CHANNEL,
         source=SourceLocation.from_object(cls),
         schema_=SchemaRef.from_class(cls),  # pyright: ignore[reportCallIssue]
@@ -267,7 +267,7 @@ def _attach_channel_inferred(
     cls: type,
     *,
     buffer: int = 1000,
-) -> BlueprintResource:
+) -> Resource:
     inferred = _channel_inferred(cls, buffer=buffer)
     cls.__skaal_inferred__ = inferred  # type: ignore[attr-defined]
     return inferred
@@ -381,8 +381,8 @@ def expose(
                 bulkhead=bulkhead,
             ),
         )
-        inferred = BlueprintResource(
-            id=BlueprintResource.id_for(fn),
+        inferred = Resource(
+            id=Resource.id_for(fn),
             kind=ResourceKind.FUNCTION,
             source=SourceLocation.from_object(fn),
             overrides=overrides,

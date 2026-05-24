@@ -15,12 +15,12 @@ from skaal.errors import (
 )
 from skaal.resources import (
     Blueprint,
-    BlueprintResource,
     Environment,
     EnvOverride,
     LockEntry,
     LockFile,
     Overrides,
+    Resource,
     ResourceKind,
     SourceLocation,
     Target,
@@ -32,9 +32,9 @@ def _resource(
     *,
     kind: ResourceKind = ResourceKind.STORE,
     pinned_backend: str | None = None,
-) -> BlueprintResource:
+) -> Resource:
     overrides = Overrides(backend=pinned_backend) if pinned_backend is not None else Overrides()
-    return BlueprintResource(
+    return Resource(
         id=rid,
         kind=kind,
         source=SourceLocation(
@@ -44,7 +44,7 @@ def _resource(
     )
 
 
-def _blueprint(*resources: BlueprintResource) -> Blueprint:
+def _blueprint(*resources: Resource) -> Blueprint:
     return Blueprint(app="acme", resources=resources, edges=(), fingerprint="x")
 
 
@@ -171,7 +171,7 @@ def test_bind_propagates_env_region_to_unpinned_resources() -> None:
 
 def test_bind_enriches_options_for_bigquery_from_env_gcp_config() -> None:
     """The bind layer copies env.gcp.bigquery.dataset/location/project into
-    `PlannedResource.options` so the local BigQuery runtime adapter can
+    `BoundResource.options` so the local BigQuery runtime adapter can
     read its pins without re-touching the env."""
     from skaal.backends.tokens import BigQuery
     from skaal.deploy.gcp import BigQueryConfig, GcpEnvConfig

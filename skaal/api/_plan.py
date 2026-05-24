@@ -1,11 +1,11 @@
-"""Shared `Plan` diff shapes used by the CLI, API, and PR comments."""
+"""Shared `BoundPlan` diff shapes used by the CLI, API, and PR comments."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from skaal.resources import LockEntry, LockFile, Plan, PlannedResource
+from skaal.resources import BoundPlan, BoundResource, LockEntry, LockFile
 
 MIXED_FINGERPRINT_MARKER = "mixed"
 
@@ -26,12 +26,12 @@ class PlanChange:
 class PlanDiff:
     """The current plan plus its changes against `skaal.lock`."""
 
-    bound: Plan
+    bound: BoundPlan
     deployed_fingerprint: str | None
     changes: tuple[PlanChange, ...]
 
 
-def diff_plan(bound: Plan, lock: LockFile) -> PlanDiff:
+def diff_plan(bound: BoundPlan, lock: LockFile) -> PlanDiff:
     """Return the current-vs-locked diff for deployable resources.
 
     Args:
@@ -101,7 +101,7 @@ def diff_plan(bound: Plan, lock: LockFile) -> PlanDiff:
     )
 
 
-def diff_bound_plans(current: Plan, baseline: Plan) -> PlanDiff:
+def diff_bound_plans(current: BoundPlan, baseline: BoundPlan) -> PlanDiff:
     """Return the structural diff between two bound plans.
 
     Args:
@@ -257,7 +257,7 @@ def render_plan_diff_markdown(
     return "\n".join(lines) + "\n"
 
 
-def _update_details(resource: PlannedResource, entry: LockEntry, bound_fingerprint: str) -> str:
+def _update_details(resource: BoundResource, entry: LockEntry, bound_fingerprint: str) -> str:
     """Describe how `resource` differs from its locked snapshot."""
     details: list[str] = []
     if entry.backend != resource.backend:
@@ -273,7 +273,7 @@ def _update_details(resource: PlannedResource, entry: LockEntry, bound_fingerpri
     return "; ".join(details)
 
 
-def _update_bound_details(resource: PlannedResource, baseline: PlannedResource) -> str:
+def _update_bound_details(resource: BoundResource, baseline: BoundResource) -> str:
     """Describe how `resource` differs from `baseline`."""
     details: list[str] = []
     if baseline.inferred.kind != resource.inferred.kind:

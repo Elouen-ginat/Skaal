@@ -7,18 +7,18 @@ from pydantic import ValidationError
 
 from skaal.resources import (
     Blueprint,
-    BlueprintResource,
     Edge,
     EdgeKind,
     Overrides,
+    Resource,
     ResourceKind,
     SchemaRef,
     SourceLocation,
 )
 
 
-def _sample_resource(rid: str = "acme.users:Users") -> BlueprintResource:
-    return BlueprintResource(
+def _sample_resource(rid: str = "acme.users:Users") -> Resource:
+    return Resource(
         id=rid,
         kind=ResourceKind.STORE,
         source=SourceLocation(module="acme.users", qualname="Users", file="acme/users.py", line=10),
@@ -53,7 +53,7 @@ def test_edge_kind_enum_has_five_variants() -> None:
 def test_inferred_resource_round_trips() -> None:
     res = _sample_resource()
     payload = res.model_dump_json(by_alias=True)
-    assert BlueprintResource.model_validate_json(payload) == res
+    assert Resource.model_validate_json(payload) == res
 
 
 def test_inferred_resource_schema_field_uses_alias_in_json() -> None:
@@ -71,7 +71,7 @@ def test_inferred_resource_frozen() -> None:
 
 def test_inferred_resource_extra_forbidden() -> None:
     with pytest.raises(ValidationError):
-        BlueprintResource(
+        Resource(
             id="x",
             kind=ResourceKind.STORE,
             source=SourceLocation(module="m", qualname="x", file="m.py", line=1),

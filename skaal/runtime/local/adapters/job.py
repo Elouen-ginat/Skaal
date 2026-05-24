@@ -10,11 +10,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 if TYPE_CHECKING:
-    from skaal.resources import PlannedResource
+    from skaal.resources import BoundResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 
-def register(runtime: LocalRuntime, bound: PlannedResource, target: Any) -> None:
+def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     if target is None:
         return
     if bound.backend != "asyncio":

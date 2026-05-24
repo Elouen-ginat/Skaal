@@ -48,7 +48,7 @@ from skaal.errors import UnknownBackendError
 from skaal.resources import ResourceKind, Target
 
 if TYPE_CHECKING:
-    from skaal.resources import Environment, Plan, PlannedResource
+    from skaal.resources import BoundPlan, BoundResource, Environment
 
 
 class TargetConfig(BaseModel):
@@ -158,8 +158,8 @@ class SynthContext(Generic[ConfigT]):
             `Environment.backends[<target_name>].options` from `skaal.toml`.
     """
 
-    bound: Plan
-    resource: PlannedResource
+    bound: BoundPlan
+    resource: BoundResource
     env: Environment
     build_dir: Path
     resource_slug: str
@@ -389,7 +389,7 @@ class DeployTarget(Protocol):
         """Load the typed config for `env`, overlaying any TOML overrides."""
         ...
 
-    def stack_name(self, bound: Plan, env: Environment) -> str:
+    def stack_name(self, bound: BoundPlan, env: Environment) -> str:
         """The Pulumi stack name to use for `(bound, env)`."""
         ...
 

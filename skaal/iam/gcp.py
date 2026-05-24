@@ -26,7 +26,7 @@ from skaal.deploy._protocol import SynthContext
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.iam.actions import roles_for
 from skaal.iam.identity import RuntimeIdentity
-from skaal.resources import PlannedResource
+from skaal.resources import BoundResource
 
 
 @dataclass(frozen=True)
@@ -47,7 +47,7 @@ class PlannedServiceAccount:
 
 def service_account_for(
     identity: RuntimeIdentity,
-    resources_by_id: dict[str, PlannedResource],
+    resources_by_id: dict[str, BoundResource],
     *,
     ctx: SynthContext[GcpConfig],
 ) -> PlannedServiceAccount:
@@ -70,7 +70,7 @@ def service_account_for(
 
     member = pulumi.Output.concat("serviceAccount:", email)
     project = _project_id(ctx)
-    binding_specs: OrderedDict[tuple[str, str, str], tuple[str, PlannedResource | None]] = (
+    binding_specs: OrderedDict[tuple[str, str, str], tuple[str, BoundResource | None]] = (
         OrderedDict()
     )
 
@@ -128,7 +128,7 @@ def _project_id(ctx: SynthContext[GcpConfig]) -> str:
 
 def _resource_binding(
     *,
-    planned: PlannedResource,
+    planned: BoundResource,
     role: str,
     member: pulumi.Input[str],
     project: str,

@@ -48,7 +48,7 @@ class SkaalHookError(SkaalDeployError):
 
 
 class PlanError(SkaalError):
-    """Plan generation failed."""
+    """BoundPlan generation failed."""
 
 
 class BuildError(SkaalError):

@@ -25,7 +25,7 @@ from skaal.cli._params import Argument, Option
 from skaal.cli._pulumi import apply_pulumi_defaults
 from skaal.deploy import PulumiProgram, build_artefacts, get_target, pulumi_program_for
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.resources import Environment, Plan
+from skaal.resources import BoundPlan, Environment
 
 app = typer.Typer(
     help="Destroy infrastructure provisioned by `skaal deploy`.",
@@ -118,7 +118,7 @@ def destroy(
 
 def _destroy_pulumi(
     *,
-    bound: Plan,
+    bound: BoundPlan,
     env: Environment,
     program: PulumiProgram,
     yes: bool,

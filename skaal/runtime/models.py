@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from skaal.deploy._naming import resource_slug_key
 from skaal.deploy.aws._config import AwsEnvConfig
 from skaal.deploy.gcp._config import GcpEnvConfig
-from skaal.resources import Environment, Plan, PlannedResource, ResourceKind, Target
+from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 
 RuntimeOptionValue = str | int | float | bool
 
@@ -86,7 +86,7 @@ class RuntimeBindingManifest(BaseModel):
     bindings: tuple[RuntimeResourceBinding, ...] = ()
 
     @classmethod
-    def from_bound_plan(cls, bound: Plan, env: Environment) -> RuntimeBindingManifest:
+    def from_bound_plan(cls, bound: BoundPlan, env: Environment) -> RuntimeBindingManifest:
         """Emit the runtime wiring contract for deploy-managed primitives."""
         connection_fn: Any
         if env.target is Target.AWS:
@@ -123,7 +123,7 @@ class RuntimeBindingManifest(BaseModel):
 
 
 def _binding_for_resource(
-    resource: PlannedResource,
+    resource: BoundResource,
     config: AwsEnvConfig | GcpEnvConfig,
     connection_fn: Any,
 ) -> RuntimeResourceBinding | None:
@@ -142,7 +142,7 @@ def _binding_for_resource(
 
 
 def _connection_for_aws_resource(
-    resource: PlannedResource,
+    resource: BoundResource,
     config: AwsEnvConfig,
 ) -> BackendConnectionRef | None:
     slug_key = resource_slug_key(resource)
@@ -220,7 +220,7 @@ def _connection_for_aws_resource(
 
 
 def _connection_for_gcp_resource(
-    resource: PlannedResource,
+    resource: BoundResource,
     config: GcpEnvConfig,
 ) -> BackendConnectionRef | None:
     slug_key = resource_slug_key(resource)

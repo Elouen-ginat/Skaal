@@ -12,31 +12,15 @@ from skaal import (
     Artefact,
     ArtefactPlan,
     BackendWiring,
-    BoundPlan,
-    BoundResource,
     ConnectionDescriptor,
     EnvVarKey,
     GcpRoleSpec,
     IamAction,
-    Resource,
     ResourceKind,
 )
 from skaal.permissions import PermissionVerb
 from skaal.resources import Target, _normalize_backend_to_name, _normalize_target_to_id
 from skaal.resources.secret import SecretProvider, SecretRef, secret
-
-
-def test_resource_alias_is_blueprint_resource() -> None:
-    from skaal.resources import BlueprintResource
-
-    assert Resource is BlueprintResource
-
-
-def test_bound_alias_is_plan() -> None:
-    from skaal.resources import Plan, PlannedResource
-
-    assert BoundPlan is Plan
-    assert BoundResource is PlannedResource
 
 
 def test_storage_compute_kinds_partition_resource_kinds() -> None:
@@ -155,10 +139,10 @@ def test_environment_requires_project_for_cloud_targets() -> None:
 
 
 def test_blueprint_and_plan_carry_project() -> None:
-    from skaal.resources import Blueprint, Plan
+    from skaal.resources import Blueprint, BoundPlan
 
     bp = Blueprint(app="acme", project="acme-proj")
     assert bp.project == "acme-proj"
 
-    plan = Plan(app="acme", project="acme-proj", environment="prod")
+    plan = BoundPlan(app="acme", project="acme-proj", environment="prod")
     assert plan.project == "acme-proj"

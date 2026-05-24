@@ -9,7 +9,7 @@ from typing import Any
 
 from skaal.permissions.method_table import METHOD_TABLES, UNKNOWN_METHOD_FALLBACK
 from skaal.permissions.verbs import Permission, PermissionSet, PermissionVerb
-from skaal.resources import BlueprintResource, ResourceKind
+from skaal.resources import Resource, ResourceKind
 
 _COMPUTE_KINDS: frozenset[ResourceKind] = frozenset(
     {
@@ -46,7 +46,7 @@ class _PermissionVisitor(ast.NodeVisitor):
         self._permissions: list[Permission] = []
         self._resource_names = _resource_names(self._globals)
         self._compute_names = _compute_names(self._globals)
-        self._session_resources: dict[str, BlueprintResource] = {}
+        self._session_resources: dict[str, Resource] = {}
         self._module_name = getattr(self._root, "__module__", None)
         self._walk_callable(self._root, depth=0)
 
@@ -198,13 +198,13 @@ class _PermissionVisitor(ast.NodeVisitor):
             return
         self._walk_callable(helper, depth=self._depth + 1)
 
-    def _resolve_identifier(self, node: ast.AST) -> BlueprintResource | None:
+    def _resolve_identifier(self, node: ast.AST) -> Resource | None:
         if isinstance(node, ast.Name):
             return self._resource_names.get(node.id) or self._compute_names.get(node.id)
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             value = self._globals.get(node.value)
             inferred = getattr(value, "__skaal_inferred__", None)
-            if isinstance(inferred, BlueprintResource):
+            if isinstance(inferred, Resource):
                 return inferred
         if (
             isinstance(node, ast.Call)
@@ -217,7 +217,7 @@ class _PermissionVisitor(ast.NodeVisitor):
             return None
         return None
 
-    def _session_resource_for(self, node: ast.AST) -> BlueprintResource | None:
+    def _session_resource_for(self, node: ast.AST) -> Resource | None:
         if isinstance(node, ast.Name):
             resource = self._session_resources.get(node.id)
             if resource is not None:
@@ -241,20 +241,20 @@ class _PermissionVisitor(ast.NodeVisitor):
         return self._module_name
 
 
-def _resource_names(namespace: Mapping[str, object]) -> dict[str, BlueprintResource]:
-    resolved: dict[str, BlueprintResource] = {}
+def _resource_names(namespace: Mapping[str, object]) -> dict[str, Resource]:
+    resolved: dict[str, Resource] = {}
     for name, value in namespace.items():
         inferred = getattr(value, "__skaal_inferred__", None)
-        if isinstance(inferred, BlueprintResource) and inferred.kind not in _COMPUTE_KINDS:
+        if isinstance(inferred, Resource) and inferred.kind not in _COMPUTE_KINDS:
             resolved[name] = inferred
     return resolved
 
 
-def _compute_names(namespace: Mapping[str, object]) -> dict[str, BlueprintResource]:
-    resolved: dict[str, BlueprintResource] = {}
+def _compute_names(namespace: Mapping[str, object]) -> dict[str, Resource]:
+    resolved: dict[str, Resource] = {}
     for name, value in namespace.items():
         inferred = getattr(value, "__skaal_inferred__", None)
-        if isinstance(inferred, BlueprintResource) and inferred.kind in _COMPUTE_KINDS:
+        if isinstance(inferred, Resource) and inferred.kind in _COMPUTE_KINDS:
             resolved[name] = inferred
     return resolved
 

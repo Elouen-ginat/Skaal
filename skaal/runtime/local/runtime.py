@@ -13,7 +13,7 @@ from starlette.routing import Mount, Route
 from starlette.types import ASGIApp
 
 from skaal.errors import RuntimeResourceUnresolved
-from skaal.resources import BlueprintResource, Plan, PlannedResource
+from skaal.resources import BoundPlan, BoundResource, Resource
 from skaal.runtime.local.dispatch import dispatch_for
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 StartupHook = Callable[[], Awaitable[None]]
 ShutdownHook = Callable[[], Awaitable[None]]
 JobPayload = dict[str, Any]
-ScheduleEntry = tuple[PlannedResource, Callable[..., Awaitable[Any]]]
+ScheduleEntry = tuple[BoundResource, Callable[..., Awaitable[Any]]]
 
 
 class _UvicornModule(Protocol):
@@ -120,7 +120,7 @@ class RuntimeState:
 class LocalRuntime:
     """An in-process runtime built from a `BoundPlan`."""
 
-    bound: Plan
+    bound: BoundPlan
     app: App
     routes: list[_Route] = field(default_factory=_route_list)
     mounts: list[_Mount] = field(default_factory=_mount_list)
@@ -129,11 +129,11 @@ class LocalRuntime:
     state: RuntimeState = field(default_factory=RuntimeState)
 
     @classmethod
-    def from_bound_plan(cls, bound: Plan, app: App) -> LocalRuntime:
+    def from_bound_plan(cls, bound: BoundPlan, app: App) -> LocalRuntime:
         runtime: LocalRuntime = cls(bound=bound, app=app)
         for resource in bound.resources:
             target: Any = runtime._resolve(resource)
-            adapter: Callable[[LocalRuntime, PlannedResource, Any], None] = dispatch_for(
+            adapter: Callable[[LocalRuntime, BoundResource, Any], None] = dispatch_for(
                 resource.inferred.kind
             )
             adapter(runtime, resource, target)
@@ -206,7 +206,7 @@ class LocalRuntime:
         asgi: ASGIApp = self.build_asgi()
         _uvicorn().run(asgi, host=host, port=port, log_level="info")
 
-    def _resolve(self, resource: PlannedResource) -> Any:
+    def _resolve(self, resource: BoundResource) -> Any:
         if resource.inferred.kind.value == "asgi_service":
             return self.app
         if resource.inferred.kind.value == "secret":
@@ -214,14 +214,14 @@ class LocalRuntime:
 
         for obj in _iter_registered_objects(self.app):
             inferred = getattr(obj, "__skaal_inferred__", None)
-            if isinstance(inferred, BlueprintResource) and inferred.id == resource.inferred.id:
+            if isinstance(inferred, Resource) and inferred.id == resource.inferred.id:
                 return obj
 
         raise RuntimeResourceUnresolved(resource.inferred.id)
 
 
 def serve(
-    bound: Plan,
+    bound: BoundPlan,
     app: App,
     *,
     host: str = "127.0.0.1",

@@ -48,12 +48,12 @@ def is_blob_model(obj: Any) -> bool:
         `True` when `obj` is a class registered through
         `@app.storage(kind="blob")`.
     """
-    from skaal.resources import BlueprintResource, ResourceKind
+    from skaal.resources import Resource, ResourceKind
 
     if not isinstance(obj, type):
         return False
     inferred = getattr(obj, "__skaal_inferred__", None)
-    return isinstance(inferred, BlueprintResource) and inferred.kind == ResourceKind.BLOB
+    return isinstance(inferred, Resource) and inferred.kind == ResourceKind.BLOB
 
 
 def validate_blob_model(store_cls: object) -> None:

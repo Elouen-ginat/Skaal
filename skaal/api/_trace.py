@@ -4,18 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from skaal.resources import Plan, PlannedResource
+from skaal.resources import BoundPlan, BoundResource
 
 
 @dataclass(frozen=True)
 class SourceMatch:
     """One resolved trace result."""
 
-    resource: PlannedResource
+    resource: BoundResource
     matched_text: str
 
 
-def resolve_trace(needle: str, bound: Plan) -> SourceMatch:
+def resolve_trace(needle: str, bound: BoundPlan) -> SourceMatch:
     """Resolve `needle` against the current bound plan.
 
     Args:
@@ -34,7 +34,7 @@ def resolve_trace(needle: str, bound: Plan) -> SourceMatch:
             return SourceMatch(resource=resource, matched_text=resource.inferred.id)
 
     matches = [resource for resource in resources if resource.inferred.id in needle]
-    best_match: PlannedResource | None = (
+    best_match: BoundResource | None = (
         max(matches, key=lambda resource: len(resource.inferred.id)) if matches else None
     )
     if best_match is not None:

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from skaal.app import App
 from skaal.errors import RuntimeWiringError, SecretMissingError
-from skaal.resources import BlueprintResource
+from skaal.resources import Resource
 from skaal.runtime._registry import RuntimeBackendFactoryContext, get_runtime_target
 from skaal.runtime.aws.backends import aws_region
 from skaal.runtime.aws.target import AWS_RUNTIME_TARGET_NAME
@@ -64,7 +64,7 @@ def resource_index_for_app(app: App) -> dict[str, Any]:
     for registry in (app._storage, app._channels):
         for obj in registry.values():
             inferred = getattr(obj, "__skaal_inferred__", None)
-            if isinstance(inferred, BlueprintResource):
+            if isinstance(inferred, Resource):
                 index[inferred.id] = obj
     return index
 

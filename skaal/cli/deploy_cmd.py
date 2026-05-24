@@ -39,7 +39,7 @@ from skaal.deploy import (
 )
 from skaal.errors import MissingExtraError, SkaalDeployError
 from skaal.preflight import run_preflight
-from skaal.resources import Environment, LockEntry, LockFile, Plan
+from skaal.resources import BoundPlan, Environment, LockEntry, LockFile
 
 app = typer.Typer(
     help="Provision infrastructure via Pulumi.",
@@ -139,7 +139,7 @@ def deploy(
 
 def _run_pulumi(
     *,
-    bound: Plan,
+    bound: BoundPlan,
     env: Environment,
     program: PulumiProgram,
     preview: bool,
@@ -216,7 +216,7 @@ def _print_stack_outputs(outputs: Mapping[str, Any] | None, console: Console) ->
         console.print(f"  [cyan]{key}[/cyan] = {value}")
 
 
-def _write_lock_pins(bound: Plan, env: Environment, *, lock_path: Path) -> None:
+def _write_lock_pins(bound: BoundPlan, env: Environment, *, lock_path: Path) -> None:
     """Pin every non-external bound resource into `skaal.lock`.
 
     First-deploy runs convert the binder's defaults / overrides into

@@ -13,11 +13,10 @@ unknown keys raise at ``model_validate`` time, mutation after construction
 raises at attribute set, and JSON round-trips are byte-stable via
 ``model_dump_json(by_alias=True)``.
 
-Names used here are the legacy names — `Blueprint`, `BlueprintResource`,
-`Plan`, `PlannedResource`, `EnvOverride` — so the staging commit is
-import-only and tests continue to compare on the existing repr/class
-identity. Renaming to the ADR-043 canonical names (`Resource`,
-`BoundResource`, `BoundPlan`) is the next staging step.
+Class names are the ADR-043 canonical vocabulary (`Resource`,
+`BoundResource`, `BoundPlan`, `Blueprint`, `EnvOverride`); the legacy
+names (`BlueprintResource`, `PlannedResource`, `Plan`) were dropped in
+the Phase 9 rename sweep and no compatibility shim is kept.
 """
 
 from __future__ import annotations
@@ -179,7 +178,7 @@ class Edge(BaseModel):
     kind: EdgeKind
 
 
-class BlueprintResource(BaseModel):
+class Resource(BaseModel):
     """A single resource discovered by walking an `App`.
 
     The ``id`` is the canonical ``<module>:<qualname>`` form used in
@@ -215,7 +214,7 @@ class Blueprint(BaseModel):
 
     app: str
     project: str = ""
-    resources: tuple[BlueprintResource, ...] = ()
+    resources: tuple[Resource, ...] = ()
     edges: tuple[Edge, ...] = ()
     fingerprint: str = ""
 
@@ -232,7 +231,7 @@ def _canonical_payload(plan: Blueprint) -> bytes:
     return json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
-def _canonical_resource_payload(res: BlueprintResource) -> bytes:
+def _canonical_resource_payload(res: Resource) -> bytes:
     """Byte-stable JSON form of a single resource."""
     data: dict[str, Any] = res.model_dump(mode="json", by_alias=True)
     return json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -363,8 +362,8 @@ class LockFile(BaseModel):
         write_lock(path, self)
 
 
-class PlannedResource(BaseModel):
-    """A `BlueprintResource` bound to exactly one concrete backend.
+class BoundResource(BaseModel):
+    """A `Resource` bound to exactly one concrete backend.
 
     ``options`` is enriched at bind time with env-derived values that the
     runtime adapter needs (e.g. BigQuery project/dataset/location for the
@@ -374,7 +373,7 @@ class PlannedResource(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    inferred: BlueprintResource
+    inferred: Resource
     backend: str
     region: str | None = None
     options: dict[str, str] = {}
@@ -383,7 +382,7 @@ class PlannedResource(BaseModel):
     external_name: str | None = None
 
 
-class Plan(BaseModel):
+class BoundPlan(BaseModel):
     """The deterministic output of ``bind(plan, env, lock)``."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -391,7 +390,7 @@ class Plan(BaseModel):
     app: str
     project: str = ""
     environment: str
-    resources: tuple[PlannedResource, ...] = ()
+    resources: tuple[BoundResource, ...] = ()
     edges: tuple[Edge, ...] = ()
     app_fingerprint: str = ""
     bound_fingerprint: str = ""

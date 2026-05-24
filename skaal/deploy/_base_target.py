@@ -37,7 +37,7 @@ from skaal.errors import SkaalDeployError, UnknownBackendError
 from skaal.resources import ResourceKind
 
 if TYPE_CHECKING:
-    from skaal.resources import Environment, Plan, Target
+    from skaal.resources import BoundPlan, Environment, Target
 
 
 class BaseDeployTarget(DeployTarget):
@@ -200,7 +200,7 @@ class BaseDeployTarget(DeployTarget):
             return env.gcp
         return self._default_config
 
-    def stack_name(self, bound: Plan, env: Environment) -> str:
+    def stack_name(self, bound: BoundPlan, env: Environment) -> str:
         return f"{bound.app}-{env.name}"
 
     def stack_config(self, env: Environment) -> Mapping[str, str]:

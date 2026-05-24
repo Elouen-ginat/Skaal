@@ -23,12 +23,12 @@ def _normalize_target_to_id(value: Any) -> str:
     if isinstance(value, str):
         return value
     # `Resource` is re-exported from `skaal.resources` as an alias for
-    # `BlueprintResource`; importing the underlying class avoids a cycle
+    # `Resource`; importing the underlying class avoids a cycle
     # through the package `__init__`.
-    from skaal.resources import BlueprintResource
+    from skaal.resources import Resource
 
     if isinstance(value, type) or callable(value):
-        return BlueprintResource.id_for(value)
+        return Resource.id_for(value)
     raise TypeError(
         f"Expected a resource class, @app.function callable, or id string; got {value!r}."
     )

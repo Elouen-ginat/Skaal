@@ -32,7 +32,7 @@ from skaal.deploy.build import _artifact_slug_for
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.iam import plan_identities, service_account_for
 from skaal.iam.gcp import PlannedServiceAccount
-from skaal.resources import Plan, ResourceKind
+from skaal.resources import BoundPlan, ResourceKind
 
 _STORAGE_KINDS: frozenset[ResourceKind] = frozenset(
     {
@@ -356,7 +356,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         )
 
     @staticmethod
-    def _storage_backend_names(bound: Plan, roles: Mapping[str, str]) -> tuple[str, ...]:
+    def _storage_backend_names(bound: BoundPlan, roles: Mapping[str, str]) -> tuple[str, ...]:
         """Return unique storage backend names present in `bound` that map to a role."""
         seen: set[str] = set()
         for resource in bound.resources:

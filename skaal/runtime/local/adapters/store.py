@@ -8,11 +8,11 @@ from skaal.errors import RuntimeAdapterMissing
 from skaal.runtime._registry import RuntimeBackendFactoryContext, get_runtime_target
 
 if TYPE_CHECKING:
-    from skaal.resources import PlannedResource
+    from skaal.resources import BoundResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 
-def register(runtime: LocalRuntime, bound: PlannedResource, target: Any) -> None:
+def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     if target is None:
         return
     if bound.external:

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from skaal.inference.asgi import recognise_path_mounts
 from skaal.inference.fingerprint import fingerprint_plan
 from skaal.permissions import PermissionVerb
-from skaal.resources import Blueprint, BlueprintResource, Edge, EdgeKind
+from skaal.resources import Blueprint, Edge, EdgeKind, Resource
 
 if TYPE_CHECKING:
     from skaal.app import App
@@ -34,15 +34,15 @@ def blueprint(app: App) -> Blueprint:
     (`Blueprint.edges` is always empty); the bytecode call-graph walker
     that fills them lands in Phase 6.
     """
-    seen: dict[int, BlueprintResource] = {}
+    seen: dict[int, Resource] = {}
 
     for obj in _iter_registered(app):
         resource = getattr(obj, _INFERRED_ATTR, None)
-        if resource is None or not isinstance(resource, BlueprintResource):
+        if resource is None or not isinstance(resource, Resource):
             continue
         seen.setdefault(id(obj), resource)
 
-    extra: list[BlueprintResource] = list(recognise_path_mounts(app))
+    extra: list[Resource] = list(recognise_path_mounts(app))
 
     resources = tuple(
         sorted(
@@ -76,7 +76,7 @@ def _iter_registered(module: Module) -> list[object]:
     return out
 
 
-def _edges_for(resources: tuple[BlueprintResource, ...]) -> tuple[Edge, ...]:
+def _edges_for(resources: tuple[Resource, ...]) -> tuple[Edge, ...]:
     resource_ids = {resource.id for resource in resources}
     edges: list[Edge] = []
     for resource in resources:

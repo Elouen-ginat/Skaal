@@ -46,7 +46,7 @@ from skaal.deploy.models import (
     ManifestResourceEntry,
 )
 from skaal.errors import BuildError, MissingExtraError
-from skaal.resources import Environment, Plan, PlannedResource, ResourceKind, Target
+from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 from skaal.runtime.models import RuntimeBindingManifest
 
 if TYPE_CHECKING:
@@ -71,7 +71,7 @@ _TEMPLATE_OUTPUTS: tuple[tuple[str, str], ...] = (
 
 
 def plan_artefacts(
-    bound: Plan,
+    bound: BoundPlan,
     env: Environment,
     app_spec: AppSpec,
     *,
@@ -100,7 +100,7 @@ def plan_artefacts(
         None if dev else _published_runtime_image(env.target, python_version, resolved_requirements)
     )
 
-    artefact_members: dict[str, list[PlannedResource]] = {}
+    artefact_members: dict[str, list[BoundResource]] = {}
     bindings: dict[str, str] = {}
     for resource in target_resources:
         artefact_id = _artifact_slug_for(resource)
@@ -131,7 +131,7 @@ def plan_artefacts(
 
 
 def build_artefacts(
-    bound: Plan,
+    bound: BoundPlan,
     env: Environment,
     app_spec: AppSpec,
     *,
@@ -252,10 +252,10 @@ def _render_resource(template_env: _Jinja2, context: BuildContext, resource_dir:
 
 
 def _build_context_for_artefact(
-    resource: PlannedResource,
+    resource: BoundResource,
     artefact: Artefact,
     *,
-    bound: Plan,
+    bound: BoundPlan,
     env: Environment,
     app_spec: AppSpec,
     python_version: str,
@@ -404,7 +404,7 @@ def _rewrite_requirements_for_dev(requirements: tuple[str, ...], target: Target)
     return tuple(rewritten)
 
 
-def _lambda_resources(resources_in: Iterable[PlannedResource]) -> Iterable[PlannedResource]:
+def _lambda_resources(resources_in: Iterable[BoundResource]) -> Iterable[BoundResource]:
     """Yield the resources that need per-Lambda artefacts.
 
     Externals are skipped (their connections come from
@@ -418,7 +418,7 @@ def _lambda_resources(resources_in: Iterable[PlannedResource]) -> Iterable[Plann
             yield resource
 
 
-def _slug_for(resource: PlannedResource) -> str:
+def _slug_for(resource: BoundResource) -> str:
     """Return a filesystem-safe slug for a bound resource.
 
     Combines the typed `SourceLocation.bare_name` with a short hash of
@@ -428,7 +428,7 @@ def _slug_for(resource: PlannedResource) -> str:
     return resource_slug(resource)
 
 
-def _artifact_slug_for(resource: PlannedResource) -> str:
+def _artifact_slug_for(resource: BoundResource) -> str:
     """Return the rendered artefact directory slug for `resource`.
 
     Plain `FUNCTION` resources share one container artefact per backend so
@@ -444,7 +444,7 @@ def _artifact_slug_for(resource: PlannedResource) -> str:
 
 
 def _default_requirements(
-    target: Target, resources: Iterable[PlannedResource] = ()
+    target: Target, resources: Iterable[BoundResource] = ()
 ) -> tuple[str, ...]:
     """Default `[project].dependencies` for the rendered `pyproject.toml`.
 
@@ -474,7 +474,7 @@ def _default_requirements(
 
 def _resolved_requirements(
     target: Target,
-    resources: tuple[PlannedResource, ...],
+    resources: tuple[BoundResource, ...],
     *,
     requirements: Iterable[str] | None,
     dev: bool,
@@ -491,7 +491,7 @@ def _resolved_requirements(
 
 
 def _artefact_fingerprint(
-    bound: Plan,
+    bound: BoundPlan,
     env: Environment,
     app_spec: AppSpec,
     *,
@@ -500,7 +500,7 @@ def _artefact_fingerprint(
     requirements: tuple[str, ...],
     python_version: str,
     dev: bool,
-    resources: tuple[PlannedResource, ...],
+    resources: tuple[BoundResource, ...],
 ) -> str:
     """Return a stable fingerprint for one grouped artefact-plan entry."""
     digest = hashlib.sha256()

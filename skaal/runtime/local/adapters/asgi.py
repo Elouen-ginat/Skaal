@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING, Any
 from starlette.types import ASGIApp
 
 if TYPE_CHECKING:
-    from skaal.resources import PlannedResource
+    from skaal.resources import BoundResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 
-def register(runtime: LocalRuntime, bound: PlannedResource, target: Any) -> None:
+def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     app: Any = runtime.app
     path: str = bound.inferred.overrides.options.get("path", "/")
 

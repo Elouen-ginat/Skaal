@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict
 
 from skaal.binding.registry import ApiRequirement, lookup
-from skaal.resources import Plan, Target
+from skaal.resources import BoundPlan, Target
 
 __all__ = ["ApiRequirementSet", "compute_requirements"]
 
@@ -24,7 +24,7 @@ class ApiRequirementSet(BaseModel):
         )
 
 
-def compute_requirements(bound: Plan) -> ApiRequirementSet:
+def compute_requirements(bound: BoundPlan) -> ApiRequirementSet:
     """Union every non-external resource backend's API requirements."""
     seen: dict[tuple[Target, str], ApiRequirement] = {}
     for resource in bound.resources:

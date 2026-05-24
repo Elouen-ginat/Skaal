@@ -10,13 +10,10 @@ membership sets, and the typed-id normalisers) together with the
 model classes that previously lived under `skaal.inference.model` and
 `skaal.binding.model`.
 
-The Phase 9 staging step moved the class definitions into
-`skaal.resources._models`; the legacy modules are now thin re-export
-shims pending the consumer-side import sweep that will let them be
-deleted. The ADR-043 names (`Resource`, `BoundResource`, `BoundPlan`)
-are exported here as aliases over the legacy names (`BlueprintResource`,
-`PlannedResource`, `Plan`) so new call sites can adopt the new
-vocabulary immediately.
+The class definitions live in `skaal.resources._models` under the
+ADR-043 canonical names (`Resource`, `BoundResource`, `BoundPlan`); the
+legacy names (`BlueprintResource`, `PlannedResource`, `Plan`) were
+removed in the Phase 9 rename sweep with no compatibility shim.
 """
 
 from __future__ import annotations
@@ -27,7 +24,8 @@ from skaal.resources._identifiers import (
 )
 from skaal.resources._models import (
     Blueprint,
-    BlueprintResource,
+    BoundPlan,
+    BoundResource,
     Edge,
     EdgeKind,
     Environment,
@@ -36,8 +34,7 @@ from skaal.resources._models import (
     LockEntry,
     LockFile,
     Overrides,
-    Plan,
-    PlannedResource,
+    Resource,
     ResourceKind,
     SchemaRef,
     SourceLocation,
@@ -55,12 +52,6 @@ from skaal.resources.connection import (
 )
 from skaal.resources.kinds import COMPUTE_KINDS, STORAGE_KINDS
 from skaal.resources.secret import SecretProvider, SecretRef, secret
-
-# ADR-043 canonical names exposed as aliases over the legacy class names.
-# Renaming the class definitions themselves is the next staging step.
-Resource = BlueprintResource
-BoundResource = PlannedResource
-BoundPlan = Plan
 
 
 def _rebuild_environment_with_typed_configs() -> None:
@@ -93,7 +84,6 @@ __all__ = [
     "ArtefactPlan",
     "BackendWiring",
     "Blueprint",
-    "BlueprintResource",
     "BoundPlan",
     "BoundResource",
     "ConnectionDescriptor",
@@ -108,8 +98,6 @@ __all__ = [
     "LockEntry",
     "LockFile",
     "Overrides",
-    "Plan",
-    "PlannedResource",
     "Resource",
     "ResourceKind",
     "RuntimeOptionValue",

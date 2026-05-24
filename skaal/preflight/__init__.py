@@ -6,7 +6,7 @@ from skaal.preflight.api_requirements import ApiRequirementSet, compute_requirem
 from skaal.preflight.aws import PreflightFinding, PreflightReport, preflight_aws_target
 from skaal.preflight.docker import ensure_docker_ready
 from skaal.preflight.gcp import preflight_gcp_target
-from skaal.resources import Environment, Plan, Target
+from skaal.resources import BoundPlan, Environment, Target
 
 __all__ = [
     "ApiRequirementSet",
@@ -20,7 +20,7 @@ __all__ = [
 ]
 
 
-def run_preflight(*, bound: Plan, env: Environment) -> None:
+def run_preflight(*, bound: BoundPlan, env: Environment) -> None:
     """Run the current target's pre-Pulumi checks."""
     if env.target is not Target.LOCAL:
         ensure_docker_ready()

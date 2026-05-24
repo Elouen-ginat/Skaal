@@ -15,7 +15,7 @@ from skaal.binding.registry import all_entries
 from skaal.deploy.gcp._project import resolve_gcp_project
 from skaal.errors import MissingExtraError, SkaalDeployError
 from skaal.preflight.api_requirements import compute_requirements
-from skaal.resources import Environment, Plan, Target
+from skaal.resources import BoundPlan, Environment, Target
 
 if TYPE_CHECKING:
     from google.auth.credentials import Credentials
@@ -31,7 +31,7 @@ __all__ = [
 _BASE_GCP_REQUIRED_SERVICES: tuple[str, ...] = ("serviceusage.googleapis.com",)
 
 
-def preflight_gcp_target(bound: Plan, env: Environment) -> None:
+def preflight_gcp_target(bound: BoundPlan, env: Environment) -> None:
     """Fail fast when the active GCP project or ADC are missing."""
     project = resolve_gcp_project(env)
     if not project:
@@ -171,7 +171,7 @@ def _gcp_service_usage_client() -> service_usage_v1.ServiceUsageClient:
         ) from exc
 
 
-def gcp_required_services(bound: Plan) -> tuple[str, ...]:
+def gcp_required_services(bound: BoundPlan) -> tuple[str, ...]:
     """Return the set of GCP APIs required by the current bound plan."""
     services: dict[str, None] = dict.fromkeys(_BASE_GCP_REQUIRED_SERVICES)
 

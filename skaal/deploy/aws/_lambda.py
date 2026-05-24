@@ -39,7 +39,7 @@ from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.build import _artifact_slug_for
 from skaal.iam import iam_role_for, plan_identities
 from skaal.iam.aws import PlannedRole
-from skaal.resources import PlannedResource, ResourceKind
+from skaal.resources import BoundResource, ResourceKind
 
 
 @dataclass(frozen=True)
@@ -258,7 +258,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         cached = ctx.state.get(cache_key)
         if isinstance(cached, PlannedRole):
             return cached
-        resources_by_id: dict[str, PlannedResource] = {
+        resources_by_id: dict[str, BoundResource] = {
             resource.inferred.id: resource for resource in ctx.bound.resources
         }
         planned_role = iam_role_for(identity, resources_by_id, ctx=ctx)

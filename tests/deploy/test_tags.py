@@ -6,10 +6,10 @@ import pytest
 
 from skaal.deploy import SkaalTags, tags_for
 from skaal.resources import (
-    BlueprintResource,
+    BoundResource,
     Environment,
     Overrides,
-    PlannedResource,
+    Resource,
     ResourceKind,
     SourceLocation,
     Target,
@@ -23,15 +23,15 @@ def _make_resource(
     backend: str = "redis",
     kind: ResourceKind = ResourceKind.STORE,
     external: bool = False,
-) -> PlannedResource:
-    """Build a `PlannedResource` whose ``id`` and ``source`` agree."""
-    inferred = BlueprintResource(
+) -> BoundResource:
+    """Build a `BoundResource` whose ``id`` and ``source`` agree."""
+    inferred = Resource(
         id=f"{module}:{qualname}",
         kind=kind,
         source=SourceLocation(module=module, qualname=qualname, file="?", line=1),
         overrides=Overrides(),
     )
-    return PlannedResource(
+    return BoundResource(
         inferred=inferred,
         backend=backend,
         pinned=False,
@@ -135,7 +135,7 @@ def test_skaal_tags_kind_value_string(kind: ResourceKind, expected: str) -> None
 
 
 def test_skaal_tags_as_mapping_sanitizes_mount_style_values() -> None:
-    inferred = BlueprintResource(
+    inferred = Resource(
         id="skaal.app:file-upload-api.mount(/)",
         kind=ResourceKind.ASGI_SERVICE,
         source=SourceLocation(
@@ -146,7 +146,7 @@ def test_skaal_tags_as_mapping_sanitizes_mount_style_values() -> None:
         ),
         overrides=Overrides(),
     )
-    resource = PlannedResource(inferred=inferred, backend="apigw-lambda", pinned=False)
+    resource = BoundResource(inferred=inferred, backend="apigw-lambda", pinned=False)
     env = Environment(project="test", name="prod", target=Target.AWS)
 
     tags = tags_for(resource, env, "cafebabe00000001").as_mapping()

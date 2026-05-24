@@ -30,7 +30,7 @@ from skaal.deploy._protocol import SynthContext, SynthResult, TargetConfig
 from skaal.deploy._registry import get_target
 from skaal.deploy.build import _slug_for as _slug_for_resource
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.resources import Environment, Plan, PlannedResource, ResourceKind
+from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind
 
 PulumiProgram = Callable[[], None]
 
@@ -55,7 +55,7 @@ _COMPUTE_KINDS: frozenset[ResourceKind] = frozenset(
 )
 
 
-def pulumi_program_for(bound: Plan, env: Environment, build_dir: Path) -> PulumiProgram:
+def pulumi_program_for(bound: BoundPlan, env: Environment, build_dir: Path) -> PulumiProgram:
     """Return a parameterless Pulumi program callable for `bound`.
 
     Args:
@@ -81,7 +81,7 @@ def pulumi_program_for(bound: Plan, env: Environment, build_dir: Path) -> Pulumi
     return program
 
 
-def synthesize_stack(bound: Plan, env: Environment, build_dir: Path) -> dict[str, SynthResult]:
+def synthesize_stack(bound: BoundPlan, env: Environment, build_dir: Path) -> dict[str, SynthResult]:
     """Walk `bound.resources` and dispatch each through `env.target`'s synths.
 
     When `bound.edges` is populated, resources synthesize in topological
@@ -122,14 +122,14 @@ def synthesize_stack(bound: Plan, env: Environment, build_dir: Path) -> dict[str
 
 
 def _synthesise_level(
-    bound: Plan,
+    bound: BoundPlan,
     env: Environment,
     build_dir: Path,
     peers: dict[str, SynthResult],
     state: dict[str, object],
     config: TargetConfig,
     *,
-    level: tuple[PlannedResource, ...],
+    level: tuple[BoundResource, ...],
 ) -> None:
     target = get_target(env.target)
     for resource in level:
@@ -145,7 +145,7 @@ def _synthesise_level(
         peers[ctx.resource_id] = synth_fn(ctx)
 
 
-def _synthesis_levels(bound: Plan) -> tuple[tuple[PlannedResource, ...], ...]:
+def _synthesis_levels(bound: BoundPlan) -> tuple[tuple[BoundResource, ...], ...]:
     resources = tuple(resource for resource in bound.resources if not resource.external)
     if not bound.edges:
         return _fallback_levels(resources)
@@ -159,12 +159,12 @@ def _synthesis_levels(bound: Plan) -> tuple[tuple[PlannedResource, ...], ...]:
         source = all_resources_by_id.get(edge.source_id)
         if source is None:
             raise SkaalDeployError(
-                f"Plan edge references unknown source resource {edge.source_id!r}."
+                f"BoundPlan edge references unknown source resource {edge.source_id!r}."
             )
         target = all_resources_by_id.get(edge.target_id)
         if target is None:
             raise SkaalDeployError(
-                f"Plan edge references unknown target resource {edge.target_id!r}."
+                f"BoundPlan edge references unknown target resource {edge.target_id!r}."
             )
         if source.external or target.external:
             continue
@@ -172,7 +172,7 @@ def _synthesis_levels(bound: Plan) -> tuple[tuple[PlannedResource, ...], ...]:
         dependents[target.inferred.id].append(source.inferred.id)
 
     remaining = set(resources_by_id)
-    levels: list[tuple[PlannedResource, ...]] = []
+    levels: list[tuple[BoundResource, ...]] = []
     while remaining:
         ready = tuple(
             resource
@@ -182,7 +182,7 @@ def _synthesis_levels(bound: Plan) -> tuple[tuple[PlannedResource, ...], ...]:
         if not ready:
             cycle = ", ".join(sorted(remaining))
             raise SkaalDeployError(
-                f"Plan edges contain a dependency cycle between deployable resources: {cycle}."
+                f"BoundPlan edges contain a dependency cycle between deployable resources: {cycle}."
             )
         levels.append(ready)
         for resource in ready:
@@ -194,16 +194,16 @@ def _synthesis_levels(bound: Plan) -> tuple[tuple[PlannedResource, ...], ...]:
 
 
 def _fallback_levels(
-    resources: tuple[PlannedResource, ...],
-) -> tuple[tuple[PlannedResource, ...], ...]:
+    resources: tuple[BoundResource, ...],
+) -> tuple[tuple[BoundResource, ...], ...]:
     storage = tuple(resource for resource in resources if resource.inferred.kind in _STORAGE_KINDS)
     compute = tuple(resource for resource in resources if resource.inferred.kind in _COMPUTE_KINDS)
     return tuple(level for level in (storage, compute) if level)
 
 
 def _context_for(
-    bound: Plan,
-    resource: PlannedResource,
+    bound: BoundPlan,
+    resource: BoundResource,
     env: Environment,
     build_dir: Path,
     peers: Mapping[str, SynthResult],
@@ -258,7 +258,7 @@ def _require_extras(extras: tuple[str, ...]) -> None:
         )
 
 
-def _export_stack_outputs(bound: Plan, results: Mapping[str, SynthResult]) -> None:
+def _export_stack_outputs(bound: BoundPlan, results: Mapping[str, SynthResult]) -> None:
     """Export any user-facing stack outputs advertised by synth results."""
     import pulumi
 

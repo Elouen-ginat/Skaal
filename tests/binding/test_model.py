@@ -8,21 +8,21 @@ import pytest
 from pydantic import ValidationError
 
 from skaal.resources import (
-    BlueprintResource,
+    BoundPlan,
+    BoundResource,
     Environment,
     EnvOverride,
     LockEntry,
     LockFile,
-    Plan,
-    PlannedResource,
+    Resource,
     ResourceKind,
     SourceLocation,
     Target,
 )
 
 
-def _sample_inferred(rid: str = "acme.users:Users") -> BlueprintResource:
-    return BlueprintResource(
+def _sample_inferred(rid: str = "acme.users:Users") -> Resource:
+    return Resource(
         id=rid,
         kind=ResourceKind.STORE,
         source=SourceLocation(module="acme.users", qualname="Users", file="acme/users.py", line=10),
@@ -77,11 +77,11 @@ def test_lock_file_holds_tuple_keys() -> None:
 
 def test_bound_plan_round_trips() -> None:
     inferred = _sample_inferred()
-    plan = Plan(
+    plan = BoundPlan(
         app="acme",
         environment="local",
         resources=(
-            PlannedResource(
+            BoundResource(
                 inferred=inferred,
                 backend="sqlite",
                 pinned=False,
@@ -89,11 +89,11 @@ def test_bound_plan_round_trips() -> None:
         ),
     )
     payload = plan.model_dump_json(by_alias=True)
-    assert Plan.model_validate_json(payload) == plan
+    assert BoundPlan.model_validate_json(payload) == plan
 
 
 def test_bound_plan_is_frozen() -> None:
-    plan = Plan(app="acme", environment="local")
+    plan = BoundPlan(app="acme", environment="local")
     with pytest.raises(ValidationError):
         plan.app = "other"  # type: ignore[misc]
 
@@ -101,7 +101,7 @@ def test_bound_plan_is_frozen() -> None:
 def test_bound_resource_rejects_extra_keys() -> None:
     inferred = _sample_inferred()
     with pytest.raises(ValidationError):
-        PlannedResource.model_validate(
+        BoundResource.model_validate(
             {
                 "inferred": inferred.model_dump(),
                 "backend": "sqlite",

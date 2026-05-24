@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, overload
 from skaal.module import Module, ModuleExport
 
 if TYPE_CHECKING:
-    from skaal.binding import Environment, LockFile, Plan
+    from skaal.binding import BoundPlan, Environment, LockFile
     from skaal.inference import Blueprint
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -119,8 +119,8 @@ class App(Module):
         *,
         lock_path: Path = Path("skaal.lock"),
         lock: LockFile | None = None,
-    ) -> Plan:
-        """Return the deployment `Plan` for this app.
+    ) -> BoundPlan:
+        """Return the deployment `BoundPlan` for this app.
 
         Args:
             env: Environment name from `app.envs`, or a pre-loaded `Environment`.
@@ -128,7 +128,7 @@ class App(Module):
             lock: Optional pre-loaded `LockFile`.
 
         Returns:
-            The bound deployment `Plan` for this app.
+            The bound deployment `BoundPlan` for this app.
         """
         from skaal.binding import Environment as LoadedEnvironment
         from skaal.binding import LockFile as LoadedLockFile

@@ -16,12 +16,12 @@ from skaal.backends._base import Backend
 from skaal.binding import (
     BackendCapabilities,
     BackendSpec,
+    BoundPlan,
+    BoundResource,
     Environment,
     EnvOverride,
     LockEntry,
     LockFile,
-    Plan,
-    PlannedResource,
     Target,
     plan,
 )
@@ -35,9 +35,9 @@ from skaal.decorators import (
 )
 from skaal.inference import (
     Blueprint,
-    BlueprintResource,
     Edge,
     Overrides,
+    Resource,
     ResourceKind,
     SchemaRef,
     SourceLocation,
@@ -55,13 +55,10 @@ from skaal.resources import (
     Artefact,
     ArtefactPlan,
     BackendWiring,
-    BoundPlan,
-    BoundResource,
     ConnectionDescriptor,
     EnvVarKey,
     GcpRoleSpec,
     IamAction,
-    Resource,
 )
 from skaal.schedule import Cron, Every, Schedule, ScheduleContext
 from skaal.secrets import Secret, SecretRegistry
@@ -106,7 +103,6 @@ __all__ = [
     "BlobItem",
     "BlobStore",
     "Blueprint",
-    "BlueprintResource",
     "BoundPlan",
     "BoundResource",
     "Bulkhead",
@@ -138,10 +134,8 @@ __all__ = [
     "Permission",
     "PermissionSet",
     "PermissionVerb",
-    "Plan",
     "PlanChange",
     "PlanDiff",
-    "PlannedResource",
     "Plugin",
     "PluginRegistry",
     "RateLimit",

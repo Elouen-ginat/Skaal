@@ -86,9 +86,9 @@ def test_aws_target_config_overlays_env_options() -> None:
 
 def test_aws_target_stack_name_is_app_plus_env() -> None:
     """`stack_name` is `<app>-<env>`."""
-    from skaal.resources import Environment, Plan
+    from skaal.resources import BoundPlan, Environment
 
-    bound = Plan(app="svc", environment="prod")
+    bound = BoundPlan(app="svc", environment="prod")
     env = Environment(project="test", name="prod", target=Target.AWS)
     assert TARGET.stack_name(bound, env) == "svc-prod"
 

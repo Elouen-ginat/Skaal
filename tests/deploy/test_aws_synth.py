@@ -31,10 +31,10 @@ from skaal.deploy.aws import AwsEnvConfig  # noqa: E402
 from skaal.deploy.aws._config import PostgresConfig  # noqa: E402
 from skaal.errors import SkaalDeployError  # noqa: E402
 from skaal.resources import (  # noqa: E402
+    BoundPlan,
+    BoundResource,
     Environment,
     LockFile,
-    Plan,
-    PlannedResource,
     Target,
 )
 
@@ -299,18 +299,18 @@ def test_synth_stack_skips_external_resources(tmp_path: Path) -> None:
 
 def test_synth_stack_unknown_backend_raises(tmp_path: Path) -> None:
     """A bound resource naming a backend without a synth entry is rejected."""
-    from skaal.resources import BlueprintResource, ResourceKind, SourceLocation
+    from skaal.resources import Resource, ResourceKind, SourceLocation
 
-    inferred = BlueprintResource(
+    inferred = Resource(
         id="m:Mystery",
         kind=ResourceKind.STORE,
         source=SourceLocation(module="m", qualname="Mystery", file="x", line=1),
     )
-    bound = Plan(
+    bound = BoundPlan(
         app="svc",
         environment="prod",
         resources=(
-            PlannedResource(
+            BoundResource(
                 inferred=inferred,
                 backend="not-a-real-backend",
                 pinned=False,

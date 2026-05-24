@@ -17,11 +17,11 @@ from skaal.deploy.gcp._config import GcpConfig, IamConfig  # noqa: E402
 from skaal.iam import RuntimeIdentity, service_account_for  # noqa: E402
 from skaal.permissions import Permission, PermissionSet, PermissionVerb  # noqa: E402
 from skaal.resources import (  # noqa: E402  # noqa: E402
-    BlueprintResource,
+    BoundPlan,
+    BoundResource,
     Environment,
     Overrides,
-    Plan,
-    PlannedResource,
+    Resource,
     ResourceKind,
     SourceLocation,
     Target,
@@ -59,19 +59,19 @@ def _planned(
     kind: ResourceKind,
     backend: str,
     permissions: tuple[Permission, ...] = (),
-) -> PlannedResource:
-    resource = BlueprintResource(
+) -> BoundResource:
+    resource = Resource(
         id=f"app.main:{qualname}",
         kind=kind,
         source=SourceLocation(module="app.main", qualname=qualname, file="x", line=1),
         overrides=Overrides(permissions=PermissionSet(permissions=permissions)),
     )
-    return PlannedResource(inferred=resource, backend=backend, pinned=False)
+    return BoundResource(inferred=resource, backend=backend, pinned=False)
 
 
 def _context(
-    plan: Plan,
-    resource: PlannedResource,
+    plan: BoundPlan,
+    resource: BoundResource,
     *,
     peers: dict[str, SynthResult] | None = None,
     options: dict[str, Any] | None = None,
@@ -108,7 +108,7 @@ def test_service_account_for_emits_project_and_bucket_bindings() -> None:
         backend="cloud-run",
         permissions=(Permission(verb=PermissionVerb.READ, target=photos.inferred.id),),
     )
-    plan = Plan(app="svc", environment="prod", resources=(photos, handler))
+    plan = BoundPlan(app="svc", environment="prod", resources=(photos, handler))
     bucket = gcp.storage.Bucket("photos-bucket", location="US")
     identity = RuntimeIdentity(
         id=handler.inferred.id,
@@ -140,7 +140,7 @@ def test_service_account_for_emits_project_and_bucket_bindings() -> None:
 
 def test_service_account_for_existing_sa_skips_account_creation() -> None:
     handler = _planned(qualname="handler", kind=ResourceKind.FUNCTION, backend="cloud-run")
-    plan = Plan(app="svc", environment="prod", resources=(handler,))
+    plan = BoundPlan(app="svc", environment="prod", resources=(handler,))
     identity = RuntimeIdentity(
         id=handler.inferred.id,
         bound_to=(handler.inferred.id,),
