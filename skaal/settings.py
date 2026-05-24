@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import tomllib
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -420,9 +421,32 @@ class EnvironmentSettings(BaseModel):
     """One named environment before defaults are applied."""
 
     target: Target | None = None
+    project: str | None = None
     region: str | None = None
     overrides: dict[str, EnvOverride] = Field(default_factory=dict)
     backends: dict[str, BackendConfig] = Field(default_factory=dict)
+
+
+def _derive_project(
+    env_name: str,
+    target: Target,
+    backends: Mapping[str, BackendConfig],
+) -> str:
+    """Pick a `project` for an environment loaded from legacy TOML.
+
+    Honours an explicit `[env.<name>].project` if set (handled by the
+    caller); otherwise falls back to the legacy GCP / AWS sub-block
+    project field, and finally to the env name. Returns an empty string
+    only for the `local` target (where the Environment validator does
+    not require it).
+    """
+    if target is Target.LOCAL:
+        return ""
+    for backend_key in ("gcp", "aws"):
+        cfg = backends.get(backend_key)
+        if cfg is not None and cfg.project:
+            return cfg.project
+    return env_name
 
 
 # ── Central settings ──────────────────────────────────────────────────────────
@@ -498,6 +522,7 @@ class SkaalSettings(BaseSettings):
         return Environment(
             name=env_name,
             target=target,
+            project=_derive_project(env_name, target, self.backend_defaults),
             region=self.default_region,
             backends=self.backend_defaults,
         )
@@ -525,6 +550,7 @@ class SkaalSettings(BaseSettings):
         return Environment(
             name=name,
             target=target,
+            project=config.project or _derive_project(name, target, merged_backends),
             region=config.region or self.default_region,
             overrides=config.overrides,
             backends=merged_backends,

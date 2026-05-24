@@ -220,6 +220,7 @@ class Blueprint(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     app: str
+    project: str = ""
     resources: tuple[BlueprintResource, ...] = ()
     edges: tuple[Edge, ...] = ()
     fingerprint: str = ""

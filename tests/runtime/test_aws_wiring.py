@@ -19,7 +19,7 @@ from skaal.table import get_backend
 
 
 def _bound_and_manifest(app: App) -> tuple[object, RuntimeBindingManifest]:
-    env = Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     bound = app.plan(env, lock=LockFile())
     return bound, RuntimeBindingManifest.from_bound_plan(bound, env)
 

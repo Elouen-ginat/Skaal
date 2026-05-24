@@ -93,6 +93,7 @@ class _StubIAMClient:
 
 def _aws_env(*, identities: dict[str, IdentityOverride] | None = None) -> Environment:
     return Environment(
+        project="test",
         name="prod",
         target=Target.AWS,
         region="us-east-1",

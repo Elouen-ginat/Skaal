@@ -59,6 +59,7 @@ def _gcp_env() -> Environment:
     from skaal.binding.model import BackendConfig
 
     return Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",

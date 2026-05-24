@@ -40,7 +40,7 @@ def _make_resource(
 def test_tags_for_returns_typed_skaal_tags() -> None:
     """`tags_for` returns a `SkaalTags` pydantic model, not a bare dict."""
     resource = _make_resource()
-    env = Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     tags = tags_for(resource, env, "cafebabe00000001")
 
     assert isinstance(tags, SkaalTags)
@@ -58,7 +58,7 @@ def test_tags_for_returns_typed_skaal_tags() -> None:
 def test_skaal_tags_as_mapping_emits_prefixed_keys() -> None:
     """`as_mapping()` produces the Pulumi wire form with `skaal:` prefixes."""
     resource = _make_resource()
-    env = Environment(name="prod", target=Target.AWS)
+    env = Environment(project="test", name="prod", target=Target.AWS)
     tags = tags_for(resource, env, "cafebabe00000001").as_mapping()
 
     assert tags == {
@@ -77,7 +77,7 @@ def test_skaal_tags_as_mapping_emits_prefixed_keys() -> None:
 def test_skaal_tags_for_resource_extracts_top_level_package() -> None:
     """`SkaalTags.for_resource` reads `top_package` from the structured source."""
     resource = _make_resource(module="my_corp.payments.api", qualname="Charges")
-    env = Environment(name="prod", target=Target.AWS)
+    env = Environment(project="test", name="prod", target=Target.AWS)
     tags = SkaalTags.for_resource(resource, env, "deadbeef00000002")
     assert tags.app == "my_corp"
 
@@ -92,7 +92,7 @@ def test_skaal_tags_handles_top_level_module() -> None:
 
 def test_skaal_tags_is_frozen() -> None:
     resource = _make_resource()
-    env = Environment(name="prod", target=Target.AWS)
+    env = Environment(project="test", name="prod", target=Target.AWS)
     tags = tags_for(resource, env, "f" * 16)
     with pytest.raises(Exception):
         tags.env = "dev"  # type: ignore[misc]
@@ -127,7 +127,7 @@ def test_skaal_tags_extra_keys_rejected() -> None:
 )
 def test_skaal_tags_kind_value_string(kind: ResourceKind, expected: str) -> None:
     resource = _make_resource(kind=kind)
-    env = Environment(name="prod", target=Target.AWS)
+    env = Environment(project="test", name="prod", target=Target.AWS)
     mapping = tags_for(resource, env, "f" * 16).as_mapping()
     assert mapping["skaal:kind"] == expected
 
@@ -145,7 +145,7 @@ def test_skaal_tags_as_mapping_sanitizes_mount_style_values() -> None:
         overrides=Overrides(),
     )
     resource = PlannedResource(inferred=inferred, backend="apigw-lambda", pinned=False)
-    env = Environment(name="prod", target=Target.AWS)
+    env = Environment(project="test", name="prod", target=Target.AWS)
 
     tags = tags_for(resource, env, "cafebabe00000001").as_mapping()
 

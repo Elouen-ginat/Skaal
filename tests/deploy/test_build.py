@@ -14,7 +14,7 @@ from skaal.inference.model import ResourceKind
 
 
 def _bound_for(app: App, *, env: Environment | None = None):
-    env = env or Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = env or Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     return app.plan(env, lock=LockFile()), env
 
 
@@ -324,7 +324,7 @@ def test_build_artefacts_gcp_uses_published_runtime_base_image(tmp_path: Path) -
     async def greet(name: str) -> dict[str, str]:
         return {"hello": name}
 
-    env = Environment(name="prod", target=Target.GCP, region="us-central1")
+    env = Environment(project="test", name="prod", target=Target.GCP, region="us-central1")
     bound, _ = _bound_for(app, env=env)
     out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path)
 

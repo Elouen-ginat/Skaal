@@ -72,6 +72,7 @@ def _planned(
 
 def _context(plan: Plan, resource: PlannedResource) -> SynthContext[AwsConfig]:
     env = Environment(
+        project="test",
         name="prod",
         target=Target.AWS,
         region="us-east-1",

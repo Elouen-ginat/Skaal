@@ -43,6 +43,7 @@ def _gcp_preflight_app() -> tuple[Any, Any]:
         return {"hello": name}
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",
@@ -62,7 +63,7 @@ def test_preflight_gcp_requires_project(monkeypatch: pytest.MonkeyPatch) -> None
     async def greet(name: str) -> dict[str, str]:
         return {"hello": name}
 
-    env = Environment(name="prod", target=Target.GCP, region="us-central1")
+    env = Environment(project="test", name="prod", target=Target.GCP, region="us-central1")
     bound = app.plan(env, lock=LockFile())
     monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
     monkeypatch.delenv("GCP_PROJECT", raising=False)
@@ -135,6 +136,7 @@ def test_gcp_required_services_include_cloud_run_and_firestore() -> None:
         return {"hello": name}
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",
@@ -364,6 +366,7 @@ def test_ensure_docker_artifact_registry_auth_writes_adc_token_and_drops_gcloud_
     )
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",
@@ -395,6 +398,7 @@ def test_ensure_docker_artifact_registry_auth_rejects_invalid_docker_config(
     )
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",

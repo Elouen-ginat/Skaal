@@ -11,7 +11,7 @@ from skaal.runtime.models import RuntimeBindingManifest
 
 
 def _bound_for(app: App, *, env: Environment | None = None):
-    env = env or Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = env or Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     return app.plan(env, lock=LockFile()), env
 
 

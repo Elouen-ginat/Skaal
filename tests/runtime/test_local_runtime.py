@@ -121,7 +121,7 @@ def test_runtime_raises_on_unsupported_backend() -> None:
         ),
         fingerprint="cafebabe00000002",
     )
-    env = Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     bound = build_plan(current_blueprint, env, LockFile())
     with pytest.raises(RuntimeAdapterMissing):
         LocalRuntime.from_bound_plan(bound, app)

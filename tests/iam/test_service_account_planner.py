@@ -79,6 +79,7 @@ def _context(
     options: dict[str, Any] | None = None,
 ) -> SynthContext[GcpConfig]:
     env = Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",

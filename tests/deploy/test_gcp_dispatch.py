@@ -61,6 +61,7 @@ def test_gcp_target_config_overlays_env_options() -> None:
     from skaal.binding.model import BackendConfig, Environment
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",
@@ -86,6 +87,7 @@ def test_gcp_target_stack_config_wires_project_and_region() -> None:
     from skaal.binding.model import BackendConfig, Environment
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",
@@ -100,7 +102,7 @@ def test_gcp_target_stack_config_falls_back_to_env_project(
 ) -> None:
     from skaal.binding.model import Environment
 
-    env = Environment(name="prod", target=Target.GCP, region="us-central1")
+    env = Environment(project="test", name="prod", target=Target.GCP, region="us-central1")
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "acme-from-env")
 
     config = TARGET.stack_config(env)

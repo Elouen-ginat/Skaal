@@ -91,7 +91,7 @@ def _app_with_function() -> App:
 
 
 def _aws_env() -> Environment:
-    return Environment(name="prod", target=Target.AWS, region="us-east-1")
+    return Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
 
 
 def _bound(app: App, env: Environment) -> Any:
@@ -423,6 +423,7 @@ def test_synth_stack_relational_can_use_aurora_serverless_v2(tmp_path: Path) -> 
         return {"status": "ok"}
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.AWS,
         region="us-east-1",

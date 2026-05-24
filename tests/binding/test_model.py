@@ -34,6 +34,7 @@ def test_target_enum_has_three_variants() -> None:
 
 def test_environment_round_trips() -> None:
     env = Environment(
+        project="test",
         name="prod",
         target=Target.AWS,
         region="eu-west-1",

@@ -349,7 +349,7 @@ def test_where_plugin_resolver_handles_missing_region(
         hit = _where.resolve_where(
             "api_fixture_pkg.app:Sessions",
             api.plan(target).bound,
-            Environment(name="prod", target=Target.AWS, region=None),
+            Environment(project="test", name="prod", target=Target.AWS, region=None),
         )
     finally:
         reset_plugins()

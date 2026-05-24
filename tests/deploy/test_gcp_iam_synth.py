@@ -47,6 +47,7 @@ def _mocks() -> None:
 
 def _env() -> Environment:
     return Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",

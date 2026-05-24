@@ -142,7 +142,7 @@ def test_plugin_adds_backend_and_synth_end_to_end(tmp_path: Path) -> None:
     async def greet(name: str) -> dict[str, str]:
         return {"hello": name}
 
-    env = Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     bound = app.plan(env, lock=LockFile())
     build_dir = build_artefacts(bound, env, AppSpec.for_app(app), out_dir=tmp_path)
 
@@ -168,7 +168,7 @@ def test_plugin_synth_dispatches_for_non_external_resource(tmp_path: Path) -> No
     async def hit(key: str) -> dict:
         return await Cache.get(key) or {}
 
-    env = Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     bound = app.plan(env, lock=LockFile())
     build_dir = build_artefacts(bound, env, AppSpec.for_app(app), out_dir=tmp_path)
 

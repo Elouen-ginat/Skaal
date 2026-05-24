@@ -20,7 +20,7 @@ from skaal.inference.model import Edge, EdgeKind
 
 
 def _bound_aws(app: App) -> tuple:
-    env = Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     return app.plan(env, lock=LockFile()), env
 
 
@@ -105,7 +105,7 @@ def test_pulumi_program_for_gcp_target_resolves(
     async def greet(name: str) -> dict[str, str]:
         return {"hello": name}
 
-    env = Environment(name="gcp-prod", target=Target.GCP, region="us-central1")
+    env = Environment(project="test", name="gcp-prod", target=Target.GCP, region="us-central1")
     bound = app.plan(env, lock=LockFile())
     # `pulumi_program_for` returns a callable; we don't invoke it (that requires
     # a running event loop / Pulumi stack), but the build path must succeed.

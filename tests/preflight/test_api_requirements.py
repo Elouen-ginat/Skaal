@@ -9,6 +9,7 @@ from skaal.preflight.api_requirements import compute_requirements
 
 def _gcp_env() -> Environment:
     return Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",

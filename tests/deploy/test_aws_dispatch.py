@@ -64,6 +64,7 @@ def test_aws_target_config_overlays_env_options() -> None:
     from skaal.binding.model import BackendConfig, Environment
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.AWS,
         region="us-east-1",
@@ -90,7 +91,7 @@ def test_aws_target_stack_name_is_app_plus_env() -> None:
     from skaal.binding.model import Environment, Plan
 
     bound = Plan(app="svc", environment="prod")
-    env = Environment(name="prod", target=Target.AWS)
+    env = Environment(project="test", name="prod", target=Target.AWS)
     assert TARGET.stack_name(bound, env) == "svc-prod"
 
 
@@ -98,7 +99,7 @@ def test_aws_target_stack_config_wires_region() -> None:
     """`stack_config` exposes `aws:region` when an env region is set."""
     from skaal.binding.model import Environment
 
-    env = Environment(name="prod", target=Target.AWS, region="us-west-2")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-west-2")
     assert TARGET.stack_config(env) == {"aws:region": "us-west-2"}
 
 

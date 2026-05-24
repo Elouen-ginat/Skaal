@@ -24,7 +24,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from skaal.iam.identity import IdentityOverride
 from skaal.inference.model import BlueprintResource, Edge
@@ -70,16 +70,42 @@ class EnvOverride(BaseModel):
 
 
 class Environment(BaseModel):
-    """One ``[env.<name>]`` block from `skaal.toml` (ADR 028 §6.3)."""
+    """One deployment environment (ADR 028 §6.3, ADR 043 §4).
+
+    Instantiable directly in Python via `App.env(name, **kwargs)` (the
+    preferred form per ADR 043 §4.1) or loaded from `skaal.toml` via the
+    legacy `Environment.load(name)` helper. Both forms produce the same
+    frozen model.
+
+    `project` is the cross-target naming key introduced by ADR 043
+    Decision 2: it becomes the resource-name prefix on every emitted
+    Pulumi resource (so two Skaal apps in one AWS account no longer
+    collide) and the GCP project id for the GCP target. Optional today
+    for backwards compatibility with the `0.4.0-alpha.*` Environment
+    shape; a follow-up commit (ADR 043 §8 Phase 9 deletion sweep) makes
+    it required for the AWS / GCP targets.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str
     target: Target
+    project: str = ""
     region: str | None = None
     overrides: dict[str, EnvOverride] = {}
     backends: dict[str, BackendConfig] = {}
     identities: dict[str, IdentityOverride] = {}
+
+    @model_validator(mode="after")
+    def _require_project_for_cloud_targets(self) -> Environment:
+        if self.target is not Target.LOCAL and not self.project:
+            raise ValueError(
+                f"Environment {self.name!r} targets {self.target.value!r} — "
+                "a non-empty `project` is required (ADR 043 Decision 2). "
+                "Set it via app.env(name, project='...', ...) or pass "
+                "`project=` to Environment(...)."
+            )
+        return self
 
     @classmethod
     def load(cls, name: str = "local", *, path: Path | None = None) -> Environment:
@@ -169,6 +195,7 @@ class Plan(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     app: str
+    project: str = ""
     environment: str
     resources: tuple[PlannedResource, ...] = ()
     edges: tuple[Edge, ...] = ()

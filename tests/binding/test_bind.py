@@ -51,6 +51,8 @@ def _blueprint(*resources: BlueprintResource) -> Blueprint:
 
 
 def _env(name: str, target: Target, **kwargs: object) -> Environment:
+    if target is not Target.LOCAL and "project" not in kwargs:
+        kwargs["project"] = "test"
     return Environment(name=name, target=target, **kwargs)  # type: ignore[arg-type]
 
 
