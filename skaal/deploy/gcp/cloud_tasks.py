@@ -95,7 +95,7 @@ class CloudTasksWorkerSynth(CloudRunSynth):
         scaffold: CloudRunScaffold,
         pre: PreScaffold,
     ) -> tuple[Any, ...]:
-        if scaffold.service_account is None:
+        if scaffold.service_account_email is None:
             return ()
         # Allow the Cloud Tasks service agent to invoke the worker.
         invoker_binding = gcp.cloudrunv2.ServiceIamMember(
@@ -103,7 +103,7 @@ class CloudTasksWorkerSynth(CloudRunSynth):
             location=scaffold.service.location,
             name=scaffold.service.name,
             role="roles/run.invoker",
-            member=pulumi.Output.concat("serviceAccount:", scaffold.service_account.email),
+            member=pulumi.Output.concat("serviceAccount:", scaffold.service_account_email),
         )
         return (invoker_binding,)
 

@@ -31,6 +31,7 @@ from skaal.binding.model import Plan
 from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
 from skaal.deploy.build import _artifact_slug_for
 from skaal.deploy.gcp._config import GcpConfig
+from skaal.iam import plan_identities, service_account_for
 from skaal.inference.model import ResourceKind
 
 _STORAGE_KINDS: frozenset[ResourceKind] = frozenset(
@@ -50,6 +51,7 @@ class CloudRunScaffold:
 
     service: gcp.cloudrunv2.Service
     service_account: gcp.serviceaccount.Account | None
+    service_account_email: pulumi.Input[str] | None
     image: docker.Image
     repository: gcp.artifactregistry.Repository
     iam_bindings: tuple[Any, ...] = ()
@@ -133,28 +135,22 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
             repository = shared_artifact.repository
             image = shared_artifact.image
             shared = True
-        service_account = (
-            self._build_service_account(ctx, cfg) if cfg.iam.provision_service_account else None
-        )
-        iam_bindings = (
-            self._build_iam_bindings(ctx, cfg, service_account)
-            if service_account is not None
-            else ()
-        )
+        planned_service_account = self._build_service_account(ctx, cfg)
         service = self._build_service(
             ctx,
             cfg,
             image=image,
-            service_account=service_account,
+            service_account_email=planned_service_account.email,
             extra_env=extra_env,
         )
         invoker_bindings = self._build_invoker_bindings(ctx, cfg, service)
         return CloudRunScaffold(
             service=service,
-            service_account=service_account,
+            service_account=planned_service_account.service_account,
+            service_account_email=planned_service_account.email,
             image=image,
             repository=repository,
-            iam_bindings=(*iam_bindings, *invoker_bindings),
+            iam_bindings=(*planned_service_account.bindings, *invoker_bindings),
             shared_artifact=shared,
         )
 
@@ -170,6 +166,15 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         also avoids per-service invoker identities and falls back to public
         endpoints so deploys can succeed under lower-privilege project roles.
         """
+        if ctx.resource.inferred.kind is not ResourceKind.ASGI_SERVICE:
+            identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
+            identity_id = ctx.resource.inferred.overrides.identity or ctx.resource_id
+            override = ctx.env.identities.get(identity_id)
+            if identity_id in identities and (
+                ctx.config.iam.provision_service_account
+                or (override is not None and override.existing_sa is not None)
+            ):
+                return ()
         if (
             cfg.iam.provision_service_account
             and ctx.resource.inferred.kind is not ResourceKind.ASGI_SERVICE
@@ -289,38 +294,16 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         self,
         ctx: SynthContext[GcpConfig],
         cfg: GcpConfig,
-    ) -> gcp.serviceaccount.Account:
-        return gcp.serviceaccount.Account(
-            f"{ctx.pulumi_name}-sa",
-            account_id=_service_account_id(ctx.pulumi_name),
-            display_name=cfg.iam.service_account_display_name,
-        )
-
-    def _build_iam_bindings(
-        self,
-        ctx: SynthContext[GcpConfig],
-        cfg: GcpConfig,
-        service_account: gcp.serviceaccount.Account,
-    ) -> tuple[Any, ...]:
-        member = pulumi.Output.concat("serviceAccount:", service_account.email)
-        roles: list[str] = list(cfg.iam.base_roles)
-        roles.extend(
-            cfg.iam.storage_roles[backend_name]
-            for backend_name in self._storage_backend_names(ctx.bound, cfg.iam.storage_roles)
-        )
-        bindings: list[Any] = []
-        gcp_backend = ctx.env.backends.get("gcp")
-        project = (gcp_backend.project if gcp_backend else None) or ""
-        for index, role in enumerate(roles):
-            bindings.append(
-                gcp.projects.IAMMember(
-                    f"{ctx.pulumi_name}-role-{index}",
-                    project=project,
-                    role=role,
-                    member=member,
-                )
-            )
-        return tuple(bindings)
+    ):
+        del cfg
+        identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
+        identity_id = ctx.resource.inferred.overrides.identity or ctx.resource_id
+        identity = identities[identity_id]
+        override = ctx.env.identities.get(identity.id)
+        if override is not None and override.existing_sa:
+            identity = identity.model_copy(update={"existing_principal": override.existing_sa})
+        resources_by_id = {resource.inferred.id: resource for resource in ctx.bound.resources}
+        return service_account_for(identity, resources_by_id, ctx=ctx)
 
     def _build_service(
         self,
@@ -328,7 +311,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         cfg: GcpConfig,
         *,
         image: docker.Image,
-        service_account: gcp.serviceaccount.Account | None,
+        service_account_email: pulumi.Input[str] | None,
         extra_env: Mapping[str, Any] | None,
     ) -> gcp.cloudrunv2.Service:
         env = self._merge_env_vars(ctx, extra_env)
@@ -355,8 +338,8 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
                 )
             ],
         }
-        if service_account is not None:
-            template_kwargs["service_account"] = service_account.email
+        if service_account_email is not None:
+            template_kwargs["service_account"] = service_account_email
         return gcp.cloudrunv2.Service(
             ctx.pulumi_name,
             location=ctx.env.region or "us-central1",

@@ -41,22 +41,12 @@ class IamConfig(TargetConfig):
 
     provision_service_account: bool = False
     service_account_display_name: str = "Skaal Cloud Run service account"
-    # Roles attached to every Skaal service account. Override per-deploy via
-    # `skaal.toml` when stricter scoping is required.
+    # Baseline operational roles attached to every Skaal runtime service
+    # account; resource access comes from `skaal.iam.gcp.service_account_for`.
     base_roles: tuple[str, ...] = (
         "roles/logging.logWriter",
         "roles/monitoring.metricWriter",
     )
-    # Per-storage-backend roles attached when a peer of that backend is wired
-    # into the same Cloud Run service.
-    storage_roles: dict[str, str] = {
-        "firestore": "roles/datastore.user",
-        "gcs": "roles/storage.objectAdmin",
-        "pubsub": "roles/pubsub.publisher",
-        "postgres": "roles/cloudsql.client",
-        "bigquery": "roles/bigquery.dataEditor",
-        "gcp-secret-manager": "roles/secretmanager.secretAccessor",
-    }
 
 
 class ArtifactRegistryConfig(TargetConfig):

@@ -71,9 +71,9 @@ class CloudSchedulerSynth(CloudRunSynth):
             "uri": target_uri,
             "http_method": cfg.http_method,
         }
-        if scaffold.service_account is not None:
+        if scaffold.service_account_email is not None:
             http_target_kwargs["oidc_token"] = gcp.cloudscheduler.JobHttpTargetOidcTokenArgs(
-                service_account_email=scaffold.service_account.email,
+                service_account_email=scaffold.service_account_email,
             )
         job = gcp.cloudscheduler.Job(
             f"{ctx.pulumi_name}-job",
