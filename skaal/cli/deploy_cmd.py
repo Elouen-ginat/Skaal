@@ -13,19 +13,15 @@ new resources during this run.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from google.cloud import service_usage_v1
+from typing import Any
 
 import typer
 from rich.console import Console
 
-from skaal.binding._probe import detect_docker_daemon
-from skaal.binding.model import Environment, LockEntry, LockFile, Plan, Target
+from skaal.binding.model import Environment, LockEntry, LockFile, Plan
 from skaal.cli._errors import cli_error_boundary
 from skaal.cli._load import (
     load_app,
@@ -42,38 +38,14 @@ from skaal.deploy import (
     get_target,
     pulumi_program_for,
 )
-from skaal.deploy.gcp._project import resolve_gcp_project
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.inference.model import ResourceKind
+from skaal.preflight import run_preflight
 
 app = typer.Typer(
     help="Provision infrastructure via Pulumi.",
     context_settings={"allow_interspersed_args": True},
 )
 log = logging.getLogger("skaal.cli")
-
-_BASE_GCP_REQUIRED_SERVICES: tuple[str, ...] = (
-    "serviceusage.googleapis.com",
-    "compute.googleapis.com",
-    "run.googleapis.com",
-    "artifactregistry.googleapis.com",
-    "iam.googleapis.com",
-)
-_OPTIONAL_GCP_REQUIRED_SERVICES: frozenset[str] = frozenset(
-    {
-        "bigquery.googleapis.com",
-        "cloudscheduler.googleapis.com",
-        "cloudtasks.googleapis.com",
-        "firestore.googleapis.com",
-        "pubsub.googleapis.com",
-        "secretmanager.googleapis.com",
-        "sqladmin.googleapis.com",
-        "storage.googleapis.com",
-    }
-)
-_KNOWN_GCP_DEPLOY_SERVICES: frozenset[str] = frozenset(
-    (*_BASE_GCP_REQUIRED_SERVICES, *_OPTIONAL_GCP_REQUIRED_SERVICES)
-)
 
 
 @app.callback(invoke_without_command=True)
@@ -182,7 +154,7 @@ def _run_pulumi(
     without editing this file.
     """
     apply_pulumi_defaults(console)
-    _run_target_preflight(bound=bound, env=env)
+    run_preflight(bound=bound, env=env)
 
     try:
         from pulumi import automation as auto
@@ -223,279 +195,6 @@ def _run_pulumi(
             _print_stack_outputs(result.outputs, console)
     except auto.CommandError as exc:  # pragma: no cover - network/integration path
         raise SkaalDeployError(f"Pulumi {('preview' if preview else 'up')} failed: {exc}") from exc
-
-
-def _run_target_preflight(*, bound: Plan, env: Environment) -> None:
-    """Run target-specific deploy preflight checks before invoking Pulumi."""
-    if env.target is not Target.LOCAL:
-        _preflight_docker()
-    if env.target is Target.GCP:
-        _preflight_gcp_target(bound, env)
-
-
-def _preflight_docker() -> None:
-    """Fail fast when the local Docker daemon is unavailable.
-
-    Every cloud target (Cloud Run images, Lambda container images) builds
-    via the local Docker daemon. Catching the missing daemon here gives a
-    one-line error instead of a wall of Pulumi diagnostics.
-    """
-    state = detect_docker_daemon()
-    if state == "running":
-        return
-    if state == "not-installed":
-        raise SkaalDeployError(
-            "Docker is required to build container images for cloud deploys, "
-            "but the `docker` CLI is not on PATH. Install Docker Desktop "
-            "(https://www.docker.com/products/docker-desktop) and try again."
-        )
-    raise SkaalDeployError(
-        "Docker is installed but the daemon is not responding. Start Docker "
-        "Desktop (or `systemctl start docker` on Linux) and try again."
-    )
-
-
-def _preflight_gcp_target(bound: Plan, env: Environment) -> None:
-    """Fail fast when the active GCP project or ADC are missing.
-
-    Required APIs that are not yet enabled are enabled automatically via
-    ``serviceusage.services.batchEnable`` when the active credentials carry
-    ``serviceusage.services.enable`` (commonly through
-    ``roles/serviceusage.serviceUsageAdmin``). Credentials without that
-    permission fall back to a clear error pointing the user at the
-    matching ``gcloud services enable`` command.
-    """
-    project = resolve_gcp_project(env)
-    if not project:
-        raise SkaalDeployError(
-            "GCP deploy requires a project id. Set `[env.<name>.backends.gcp].project` "
-            "in `skaal.toml` or export `GOOGLE_CLOUD_PROJECT` / `GCP_PROJECT`."
-        )
-
-    client = _gcp_service_usage_client()
-    required = _gcp_required_services(bound)
-    missing_services = _gcp_disabled_services(client, project, required)
-    if missing_services:
-        console = Console()
-        console.print(
-            f"[dim]Enabling missing GCP APIs on {project}: {', '.join(missing_services)}…[/dim]"
-        )
-        enabled = _gcp_batch_enable_services(client, project, missing_services)
-        if not enabled:
-            services = " ".join(missing_services)
-            raise SkaalDeployError(
-                f"GCP project {project!r} is missing required APIs for this deploy and "
-                "the active credentials lack `serviceusage.services.enable`. Grant "
-                "`roles/serviceusage.serviceUsageAdmin` on the deploy identity and "
-                "retry, or enable the APIs manually with:\n\n"
-                f"  gcloud services enable {services} --project={project}\n"
-            )
-        console.print(f"[green]✓[/green] enabled {len(missing_services)} GCP API(s).")
-
-    _ensure_docker_artifact_registry_auth(env)
-
-
-def _ensure_docker_artifact_registry_auth(env: Environment) -> None:
-    """Configure Docker as a credential helper for Artifact Registry.
-
-    Without this, ``docker push`` to ``<region>-docker.pkg.dev`` errors with
-    ``denied: Unauthenticated request`` mid-deploy. ``gcloud auth
-    configure-docker`` adds a credHelper entry to ``~/.docker/config.json``
-    and is safe to re-run.
-
-    Falls back to a clear error if ``gcloud`` is not on PATH.
-    """
-    import shutil
-    import subprocess
-
-    hostname = f"{env.region}-docker.pkg.dev" if env.region else "us-docker.pkg.dev"
-    gcloud = shutil.which("gcloud")
-    if gcloud is None:
-        raise SkaalDeployError(
-            "GCP deploy needs to push container images to Artifact Registry "
-            "at "
-            f"{hostname}, but the `gcloud` CLI is not on PATH. Install the "
-            "Google Cloud SDK (https://cloud.google.com/sdk/docs/install) "
-            "and re-run."
-        )
-    # ``shutil.which`` returns the full path including the Windows ``.cmd``
-    # extension, which lets ``subprocess.run`` invoke it without ``shell=True``.
-    try:
-        subprocess.run(
-            [gcloud, "auth", "configure-docker", hostname, "--quiet"],
-            check=True,
-            capture_output=True,
-            timeout=30,
-        )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-        stderr = getattr(exc, "stderr", b"")
-        detail = stderr.decode("utf-8", errors="replace") if stderr else str(exc)
-        raise SkaalDeployError(
-            f"Could not configure Docker auth for {hostname}: {detail.strip()}"
-        ) from exc
-
-
-def _gcp_service_usage_client() -> service_usage_v1.ServiceUsageClient:
-    """Return a configured Service Usage client.
-
-    Authentication uses Application Default Credentials (`gcloud auth
-    application-default login`, `GOOGLE_APPLICATION_CREDENTIALS`, or the
-    runtime-mounted credentials inside a GCE / Cloud Run / Workload-Identity
-    environment). The client handles token refresh and retries internally;
-    Skaal no longer hand-rolls OAuth bearer-token math against
-    `serviceusage.googleapis.com`.
-    """
-    try:
-        from google.cloud import service_usage_v1
-    except ImportError as exc:
-        raise MissingExtraError(
-            "`skaal deploy` for GCP requires the Google Cloud SDKs. Install them with "
-            "`pip install 'skaal[deploy,gcp]'`."
-        ) from exc
-
-    try:
-        return service_usage_v1.ServiceUsageClient()
-    except Exception as exc:  # pragma: no cover - machine auth state
-        raise SkaalDeployError(
-            "GCP deploy requires Application Default Credentials. Run "
-            "`gcloud auth application-default login` or set `GOOGLE_APPLICATION_CREDENTIALS`."
-        ) from exc
-
-
-def _gcp_required_services(bound: Plan) -> tuple[str, ...]:
-    """Return the set of GCP APIs required by the current bound plan."""
-    services: dict[str, None] = dict.fromkeys(_BASE_GCP_REQUIRED_SERVICES)
-
-    for resource in bound.resources:
-        if resource.external:
-            continue
-
-        kind = resource.inferred.kind
-        if kind is ResourceKind.STORE:
-            services["firestore.googleapis.com"] = None
-        elif kind is ResourceKind.BLOB:
-            services["storage.googleapis.com"] = None
-        elif kind is ResourceKind.CHANNEL:
-            services["pubsub.googleapis.com"] = None
-        elif kind is ResourceKind.SECRET:
-            services["secretmanager.googleapis.com"] = None
-        elif kind is ResourceKind.SCHEDULE:
-            services["cloudscheduler.googleapis.com"] = None
-        elif kind is ResourceKind.JOB:
-            services["cloudtasks.googleapis.com"] = None
-        elif kind is ResourceKind.RELATIONAL:
-            if resource.backend == "bigquery":
-                services["bigquery.googleapis.com"] = None
-            elif resource.backend == "postgres":
-                services["sqladmin.googleapis.com"] = None
-                services["secretmanager.googleapis.com"] = None
-
-    return tuple(services)
-
-
-def _validated_gcp_service_name(service: str) -> str:
-    """Return `service` when it is one of Skaal's known deploy-time APIs."""
-    if service in _KNOWN_GCP_DEPLOY_SERVICES:
-        return service
-
-    msg = (
-        f"Unsupported GCP API identifier {service!r} encountered during deploy preflight. "
-        "This is an internal Skaal bug."
-    )
-    raise SkaalDeployError(msg)
-
-
-def _gcp_disabled_services(
-    client: service_usage_v1.ServiceUsageClient,
-    project: str,
-    services: Sequence[str],
-) -> tuple[str, ...]:
-    """Return the subset of `services` that are not yet enabled on `project`.
-
-    Raises ``SkaalDeployError`` for any condition other than "this single
-    service is disabled" — in particular when ``serviceusage.googleapis.com``
-    itself is not yet enabled (chicken-and-egg case the caller can't fix
-    automatically) or when the deploy identity cannot read service state.
-    """
-    from google.api_core import exceptions as gax_exceptions
-    from google.cloud.service_usage_v1.types import State
-
-    disabled: list[str] = []
-    for service in services:
-        safe = _validated_gcp_service_name(service)
-        name = f"projects/{project}/services/{safe}"
-        try:
-            # `google-cloud-service-usage`'s pyright stubs report unknown
-            # members for the GAPIC overloads; the runtime call is correct.
-            svc = client.get_service(request={"name": name})  # pyright: ignore[reportUnknownMemberType]
-        except gax_exceptions.PermissionDenied as exc:
-            raise SkaalDeployError(
-                f"Cannot read the state of GCP API {safe!r} on project {project!r}: "
-                "the deploy identity lacks `serviceusage.services.get`. Grant "
-                "`roles/serviceusage.serviceUsageViewer` (or admin) and retry."
-            ) from exc
-        except gax_exceptions.NotFound as exc:
-            if safe == "serviceusage.googleapis.com":
-                raise SkaalDeployError(
-                    f"GCP project {project!r} must have `serviceusage.googleapis.com` enabled "
-                    "before Skaal can verify the required deploy APIs."
-                ) from exc
-            disabled.append(safe)
-            continue
-        except gax_exceptions.GoogleAPICallError as exc:
-            raise SkaalDeployError(
-                f"Could not verify whether GCP API {safe!r} is enabled for project {project!r}: "
-                f"{exc}"
-            ) from exc
-
-        if svc.state != State.ENABLED:
-            disabled.append(safe)
-    return tuple(disabled)
-
-
-def _gcp_batch_enable_services(
-    client: service_usage_v1.ServiceUsageClient,
-    project: str,
-    services: Sequence[str],
-    *,
-    timeout_s: float = 180.0,
-) -> bool:
-    """Enable `services` on `project` via Service Usage `batchEnable`.
-
-    Returns ``True`` when the long-running operation completes successfully,
-    ``False`` when the active credentials lack
-    ``serviceusage.services.enable`` (caller falls back to the manual-enable
-    recipe). Any other API failure raises ``SkaalDeployError``.
-    """
-    if not services:
-        return True
-    safe_services = [_validated_gcp_service_name(s) for s in services]
-
-    from google.api_core import exceptions as gax_exceptions
-
-    try:
-        # `google-cloud-service-usage`'s pyright stubs report unknown members
-        # on both the GAPIC overloads and the returned LRO; the runtime
-        # call shape matches the documented one (`request=` dict, then
-        # `Operation.result(timeout=…)`).
-        operation = client.batch_enable_services(  # pyright: ignore[reportUnknownMemberType]
-            request={
-                "parent": f"projects/{project}",
-                "service_ids": safe_services,
-            }
-        )
-        operation.result(timeout=timeout_s)  # pyright: ignore[reportUnknownMemberType]
-    except gax_exceptions.PermissionDenied:
-        return False
-    except gax_exceptions.DeadlineExceeded as exc:
-        raise SkaalDeployError(
-            f"Timed out after {timeout_s:.0f}s waiting for GCP APIs to enable on project "
-            f"{project!r}. Re-run the deploy, or enable them manually with "
-            f"`gcloud services enable {' '.join(safe_services)} --project={project}`."
-        ) from exc
-    except gax_exceptions.GoogleAPICallError as exc:
-        raise SkaalDeployError(f"Could not enable GCP APIs on project {project!r}: {exc}") from exc
-    return True
 
 
 def _print_stack_outputs(outputs: Mapping[str, Any] | None, console: Console) -> None:

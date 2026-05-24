@@ -19,15 +19,15 @@ from typer.testing import CliRunner
 
 from skaal import App, Store
 from skaal.binding.model import BackendConfig, Environment, LockFile, Target
-from skaal.cli.deploy_cmd import (
-    _gcp_batch_enable_services,
-    _gcp_disabled_services,
-    _gcp_required_services,
-    _preflight_gcp_target,
-    _print_stack_outputs,
-)
+from skaal.cli.deploy_cmd import _print_stack_outputs
 from skaal.cli.main import app as cli_app
 from skaal.errors import SkaalDeployError
+from skaal.preflight.gcp import (
+    gcp_batch_enable_services,
+    gcp_disabled_services,
+    gcp_required_services,
+    preflight_gcp_target,
+)
 
 runner = CliRunner()
 
@@ -131,7 +131,7 @@ def test_preflight_gcp_requires_project(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.delenv("GCP_PROJECT", raising=False)
 
     with pytest.raises(SkaalDeployError, match="project id"):
-        _preflight_gcp_target(bound, env)
+        preflight_gcp_target(bound, env)
 
 
 def _gcp_preflight_app() -> tuple[Any, Any]:
@@ -161,13 +161,13 @@ def test_preflight_gcp_auto_enables_missing_services(monkeypatch: pytest.MonkeyP
     quietly enables what's missing and proceeds — no error raised."""
     bound, env = _gcp_preflight_app()
 
-    monkeypatch.setattr("skaal.cli.deploy_cmd._gcp_service_usage_client", lambda: object())
+    monkeypatch.setattr("skaal.preflight.gcp._gcp_service_usage_client", lambda: object())
     monkeypatch.setattr(
-        "skaal.cli.deploy_cmd._gcp_disabled_services",
+        "skaal.preflight.gcp.gcp_disabled_services",
         lambda client, project, services: ("firestore.googleapis.com",),
     )
     monkeypatch.setattr(
-        "skaal.cli.deploy_cmd._ensure_docker_artifact_registry_auth", lambda env: None
+        "skaal.preflight.gcp._ensure_docker_artifact_registry_auth", lambda env: None
     )
 
     enable_calls: list[tuple[str, tuple[str, ...]]] = []
@@ -176,9 +176,9 @@ def test_preflight_gcp_auto_enables_missing_services(monkeypatch: pytest.MonkeyP
         enable_calls.append((project, tuple(services)))
         return True
 
-    monkeypatch.setattr("skaal.cli.deploy_cmd._gcp_batch_enable_services", fake_enable)
+    monkeypatch.setattr("skaal.preflight.gcp.gcp_batch_enable_services", fake_enable)
 
-    _preflight_gcp_target(bound, env)
+    preflight_gcp_target(bound, env)
 
     assert enable_calls == [("acme-prod", ("firestore.googleapis.com",))]
 
@@ -190,18 +190,18 @@ def test_preflight_gcp_falls_back_to_helpful_error_when_no_permission(
     `gcloud services enable …` recipe so the operator can self-serve."""
     bound, env = _gcp_preflight_app()
 
-    monkeypatch.setattr("skaal.cli.deploy_cmd._gcp_service_usage_client", lambda: object())
+    monkeypatch.setattr("skaal.preflight.gcp._gcp_service_usage_client", lambda: object())
     monkeypatch.setattr(
-        "skaal.cli.deploy_cmd._gcp_disabled_services",
+        "skaal.preflight.gcp.gcp_disabled_services",
         lambda client, project, services: ("firestore.googleapis.com",),
     )
     monkeypatch.setattr(
-        "skaal.cli.deploy_cmd._gcp_batch_enable_services",
+        "skaal.preflight.gcp.gcp_batch_enable_services",
         lambda *args, **kwargs: False,
     )
 
     with pytest.raises(SkaalDeployError, match=r"serviceUsageAdmin") as excinfo:
-        _preflight_gcp_target(bound, env)
+        preflight_gcp_target(bound, env)
     assert "firestore.googleapis.com" in str(excinfo.value)
 
 
@@ -224,7 +224,7 @@ def test_gcp_required_services_include_cloud_run_and_firestore() -> None:
     )
     bound = app.plan(env, lock=LockFile())
 
-    services = set(_gcp_required_services(bound))
+    services = set(gcp_required_services(bound))
     expected_services = {
         "serviceusage.googleapis.com",
         "compute.googleapis.com",
@@ -310,7 +310,7 @@ def test_gcp_disabled_services_returns_only_the_disabled_ones() -> None:
         }
     )
 
-    disabled = _gcp_disabled_services(
+    disabled = gcp_disabled_services(
         client,
         "acme-prod",
         ("run.googleapis.com", "firestore.googleapis.com"),
@@ -329,7 +329,7 @@ def test_gcp_disabled_services_treats_not_found_as_disabled() -> None:
         get_raises={"firestore.googleapis.com": gax_exceptions.NotFound("missing")},
     )
 
-    disabled = _gcp_disabled_services(client, "acme-prod", ("firestore.googleapis.com",))
+    disabled = gcp_disabled_services(client, "acme-prod", ("firestore.googleapis.com",))
 
     assert disabled == ("firestore.googleapis.com",)
 
@@ -343,7 +343,7 @@ def test_gcp_disabled_services_surfaces_serviceusage_bootstrap_failure() -> None
     )
 
     with pytest.raises(SkaalDeployError, match=r"serviceusage\.googleapis\.com"):
-        _gcp_disabled_services(client, "acme-prod", ("serviceusage.googleapis.com",))
+        gcp_disabled_services(client, "acme-prod", ("serviceusage.googleapis.com",))
 
 
 def test_gcp_disabled_services_surfaces_permission_denied() -> None:
@@ -352,7 +352,7 @@ def test_gcp_disabled_services_surfaces_permission_denied() -> None:
     )
 
     with pytest.raises(SkaalDeployError, match=r"serviceusage\.services\.get"):
-        _gcp_disabled_services(client, "acme-prod", ("run.googleapis.com",))
+        gcp_disabled_services(client, "acme-prod", ("run.googleapis.com",))
 
 
 def test_gcp_disabled_services_rejects_unknown_service_before_network() -> None:
@@ -360,7 +360,7 @@ def test_gcp_disabled_services_rejects_unknown_service_before_network() -> None:
     client = _StubServiceUsageClient()
 
     with pytest.raises(SkaalDeployError, match="Unsupported GCP API identifier"):
-        _gcp_disabled_services(client, "acme-prod", ("run.googleapis.com/../../evil",))
+        gcp_disabled_services(client, "acme-prod", ("run.googleapis.com/../../evil",))
 
     assert client.get_service_calls == []
 
@@ -370,7 +370,7 @@ def test_gcp_batch_enable_services_succeeds() -> None:
     client = _StubServiceUsageClient(batch_operation=operation)
 
     assert (
-        _gcp_batch_enable_services(client, "acme-prod", ("run.googleapis.com",), timeout_s=10.0)
+        gcp_batch_enable_services(client, "acme-prod", ("run.googleapis.com",), timeout_s=10.0)
         is True
     )
     assert client.batch_enable_calls == [("projects/acme-prod", ("run.googleapis.com",))]
@@ -380,7 +380,7 @@ def test_gcp_batch_enable_services_succeeds() -> None:
 def test_gcp_batch_enable_services_returns_false_on_permission_denied() -> None:
     client = _StubServiceUsageClient(batch_raises=gax_exceptions.PermissionDenied("denied"))
 
-    assert _gcp_batch_enable_services(client, "acme-prod", ("run.googleapis.com",)) is False
+    assert gcp_batch_enable_services(client, "acme-prod", ("run.googleapis.com",)) is False
 
 
 def test_gcp_batch_enable_services_raises_on_deadline_exceeded() -> None:
@@ -390,7 +390,7 @@ def test_gcp_batch_enable_services_raises_on_deadline_exceeded() -> None:
     )
 
     with pytest.raises(SkaalDeployError, match="gcloud services enable"):
-        _gcp_batch_enable_services(client, "acme-prod", ("run.googleapis.com",), timeout_s=1.0)
+        gcp_batch_enable_services(client, "acme-prod", ("run.googleapis.com",), timeout_s=1.0)
 
 
 def test_gcp_batch_enable_services_raises_on_other_api_errors() -> None:
@@ -399,7 +399,7 @@ def test_gcp_batch_enable_services_raises_on_other_api_errors() -> None:
     )
 
     with pytest.raises(SkaalDeployError, match="Could not enable GCP APIs"):
-        _gcp_batch_enable_services(client, "acme-prod", ("run.googleapis.com",))
+        gcp_batch_enable_services(client, "acme-prod", ("run.googleapis.com",))
 
 
 def test_gcp_batch_enable_services_validates_service_names() -> None:
@@ -407,7 +407,7 @@ def test_gcp_batch_enable_services_validates_service_names() -> None:
     client = _StubServiceUsageClient()
 
     with pytest.raises(SkaalDeployError, match="Unsupported GCP API identifier"):
-        _gcp_batch_enable_services(client, "acme-prod", ("../../evil",))
+        gcp_batch_enable_services(client, "acme-prod", ("../../evil",))
 
     assert client.batch_enable_calls == []
 
@@ -416,5 +416,5 @@ def test_gcp_batch_enable_services_is_noop_on_empty_input() -> None:
     """Skipping the RPC when there's nothing to enable keeps deploys idempotent."""
     client = _StubServiceUsageClient()
 
-    assert _gcp_batch_enable_services(client, "acme-prod", ()) is True
+    assert gcp_batch_enable_services(client, "acme-prod", ()) is True
     assert client.batch_enable_calls == []
