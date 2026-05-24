@@ -14,9 +14,9 @@ from skaal.permissions.verbs import _normalize_target_to_id
 class RuntimeIdentity(BaseModel):
     """The IAM principal one or more compute resources run as.
 
-    The planner (`plan_identities`, landing in a follow-up commit) groups
-    compute resources by their `Overrides.identity` and unions their
-    permissions. The per-target planners (`iam_role_for` /
+    The planner (`plan_identities`) groups compute resources by their
+    `Overrides.identity` and unions their permissions. The per-target
+    planners (`iam_role_for` /
     `service_account_for`) consume `permissions` to emit exactly the actions
     the function bodies call.
 

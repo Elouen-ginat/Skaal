@@ -13,8 +13,8 @@ When several resources share an identity, the resulting
 `RuntimeIdentity.permissions` is the union of every member's
 `Overrides.permissions`.
 
-The per-target planners (`iam_role_for` / `service_account_for`) land in
-follow-up commits and consume the `RuntimeIdentity` tuple this returns.
+The per-target planners (`iam_role_for` / `service_account_for`) consume
+the `RuntimeIdentity` tuple this returns.
 """
 
 from __future__ import annotations

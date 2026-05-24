@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
+from skaal.iam.identity import IdentityOverride
 from skaal.inference.model import BlueprintResource, Edge
 
 if TYPE_CHECKING:
@@ -78,6 +79,7 @@ class Environment(BaseModel):
     region: str | None = None
     overrides: dict[str, EnvOverride] = {}
     backends: dict[str, BackendConfig] = {}
+    identities: dict[str, IdentityOverride] = {}
 
     @classmethod
     def load(cls, name: str = "local", *, path: Path | None = None) -> Environment:

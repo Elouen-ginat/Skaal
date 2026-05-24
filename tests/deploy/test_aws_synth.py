@@ -8,6 +8,7 @@ for inputs like ARNs and URLs.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ from skaal.binding.model import (  # noqa: E402
     Target,
 )
 from skaal.deploy import build_artefacts, synthesize_stack  # noqa: E402
+from skaal.deploy._naming import resource_slug  # noqa: E402
 from skaal.errors import SkaalDeployError  # noqa: E402
 
 
@@ -185,6 +187,41 @@ def test_synth_stack_store_emits_dynamodb_then_lambda(tmp_path: Path) -> None:
     assert results[store_id].primary.__class__.__name__ == "Table"
     assert any(key.startswith("SKAAL_TABLE_") for key in results[store_id].env_vars)
     assert results[fn_id].primary.__class__.__name__ == "Function"
+
+
+def test_synth_stack_lambda_role_scopes_permissions_per_resource(tmp_path: Path) -> None:
+    import asyncio
+
+    app = App("svc")
+
+    @app.storage()
+    class Cache(Store[dict]):
+        pass
+
+    @app.expose()
+    async def hit(key: str) -> dict:
+        return await Cache.get(key) or {}
+
+    env = _aws_env()
+    bound = _bound(app, env)
+    build_dir = _build(app, bound, env, tmp_path)
+
+    results = synthesize_stack(bound, env, build_dir)
+    fn_id = next(r for r in results if "hit" in r)
+    role_policy = next(
+        resource
+        for resource in results[fn_id].extras
+        if resource.__class__.__name__ == "RolePolicy"
+    )
+    policy_json = asyncio.get_event_loop().run_until_complete(role_policy.policy.future())
+    document = json.loads(policy_json)
+    resources = [statement["Resource"] for statement in document["Statement"]]
+    cache_resource = next(
+        resource for resource in bound.resources if "Cache" in resource.inferred.id
+    )
+    expected_name = f"skaal-{resource_slug(cache_resource)}"
+
+    assert resources == [f"arn:aws:dynamodb:us-east-1:123456789012:table/{expected_name}"]
 
 
 def test_synth_stack_skips_external_resources(tmp_path: Path) -> None:

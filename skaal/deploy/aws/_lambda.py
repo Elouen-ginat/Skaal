@@ -34,21 +34,12 @@ import pulumi
 import pulumi_aws as aws
 import pulumi_docker as docker
 
-from skaal.binding.model import Plan
+from skaal.binding.model import PlannedResource
 from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.build import _artifact_slug_for
+from skaal.iam import iam_role_for, plan_identities
 from skaal.inference.model import ResourceKind
-
-_STORAGE_KINDS: frozenset[ResourceKind] = frozenset(
-    {
-        ResourceKind.STORE,
-        ResourceKind.RELATIONAL,
-        ResourceKind.BLOB,
-        ResourceKind.CHANNEL,
-        ResourceKind.SECRET,
-    }
-)
 
 
 @dataclass(frozen=True)
@@ -56,7 +47,9 @@ class LambdaScaffold:
     """The Pulumi resources every compute-side Lambda synth produces."""
 
     function: aws.lambda_.Function
-    role: aws.iam.Role
+    role_arn: pulumi.Input[str]
+    role_name: pulumi.Input[str]
+    role_extras: tuple[Any, ...]
     log_group: aws.cloudwatch.LogGroup | None
     image: docker.Image
     repository: aws.ecr.Repository
@@ -64,9 +57,9 @@ class LambdaScaffold:
 
     def as_extras(self) -> tuple[Any, ...]:
         """Return the non-primary scaffolding resources as a tuple."""
-        extras: list[Any] = [self.role]
+        extras: list[Any] = list(self.role_extras)
         if self.log_group is not None:
-            extras.insert(1, self.log_group)
+            extras.append(self.log_group)
         if not self.shared_artifact:
             extras.extend((self.image, self.repository))
         return tuple(extras)
@@ -149,7 +142,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             repository = shared_artifact.repository
             image = shared_artifact.image
             shared = True
-        role = self._build_role(ctx, cfg)
+        planned_role = self._build_role(ctx, cfg)
         log_group = (
             self._build_log_group(ctx, cfg) if cfg.lambda_defaults.manage_log_group else None
         )
@@ -157,12 +150,14 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             ctx,
             cfg,
             image=image,
-            role=role,
+            role_arn=planned_role.role_arn,
             extra_env=extra_env,
         )
         return LambdaScaffold(
             function=function,
-            role=role,
+            role_arn=planned_role.role_arn,
+            role_name=planned_role.role_name,
+            role_extras=planned_role.as_extras(),
             log_group=log_group,
             image=image,
             repository=repository,
@@ -251,24 +246,18 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             ),
         )
 
-    def _build_role(self, ctx: SynthContext[AwsConfig], cfg: AwsConfig) -> aws.iam.Role:
-        role = aws.iam.Role(
-            f"{ctx.pulumi_name}-role",
-            assume_role_policy=cfg.iam.lambda_trust_policy,
-            tags=ctx.tags,
-        )
-        aws.iam.RolePolicyAttachment(
-            f"{ctx.pulumi_name}-role-basic",
-            role=role.name,
-            policy_arn=cfg.iam.basic_execution_role_arn,
-        )
-        for backend_name in self._policy_keys_for_plan(ctx.bound, cfg.iam.policies):
-            aws.iam.RolePolicyAttachment(
-                f"{ctx.pulumi_name}-role-{backend_name}",
-                role=role.name,
-                policy_arn=cfg.iam.policies[backend_name],
-            )
-        return role
+    def _build_role(self, ctx: SynthContext[AwsConfig], cfg: AwsConfig):
+        del cfg
+        identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
+        identity_id = ctx.resource.inferred.overrides.identity or ctx.resource_id
+        identity = identities[identity_id]
+        override = ctx.env.identities.get(identity.id)
+        if override is not None and override.existing_arn:
+            identity = identity.model_copy(update={"existing_principal": override.existing_arn})
+        resources_by_id: dict[str, PlannedResource] = {
+            resource.inferred.id: resource for resource in ctx.bound.resources
+        }
+        return iam_role_for(identity, resources_by_id, ctx=ctx)
 
     def _build_log_group(
         self, ctx: SynthContext[AwsConfig], cfg: AwsConfig
@@ -286,7 +275,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         cfg: AwsConfig,
         *,
         image: docker.Image,
-        role: aws.iam.Role,
+        role_arn: pulumi.Input[str],
         extra_env: Mapping[str, Any] | None,
     ) -> aws.lambda_.Function:
         env = self._merge_env_vars(ctx, extra_env)
@@ -294,25 +283,12 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             ctx.pulumi_name,
             package_type="Image",
             image_uri=image.image_name,
-            role=role.arn,
+            role=role_arn,
             timeout=self._timeout_s(ctx),
             memory_size=self._memory_mb(ctx),
             environment=aws.lambda_.FunctionEnvironmentArgs(variables=env),
             tags=ctx.tags,
         )
-
-    @staticmethod
-    def _policy_keys_for_plan(bound: Plan, policies: Mapping[str, str]) -> tuple[str, ...]:
-        """Return the unique storage backend names present in `bound`."""
-        seen: set[str] = set()
-        for resource in bound.resources:
-            if resource.external:
-                continue
-            if resource.inferred.kind in _STORAGE_KINDS and resource.backend in policies:
-                seen.add(resource.backend)
-        if "postgres" in seen and "aws-secrets-manager" in policies:
-            seen.add("aws-secrets-manager")
-        return tuple(sorted(seen))
 
     @staticmethod
     def _merge_env_vars(

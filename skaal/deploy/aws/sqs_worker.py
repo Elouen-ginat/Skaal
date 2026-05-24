@@ -91,7 +91,7 @@ class SqsWorkerSynth(LambdaSynth):
             extras.append(
                 aws.iam.RolePolicyAttachment(
                     f"{ctx.pulumi_name}-sqs-consume",
-                    role=scaffold.role.name,
+                    role=scaffold.role_name,
                     policy_arn=cfg.iam.policies["sqs"],
                 )
             )
