@@ -13,8 +13,9 @@ visibility timeout / batch size).
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
+import pulumi
 import pulumi_aws as aws
 
 from skaal.backends.tokens import SqsLambdaWorker
@@ -87,14 +88,32 @@ class SqsWorkerSynth(LambdaSynth):
         cfg = ctx.config
         queue: aws.sqs.Queue = pre.payload
         extras: list[Any] = []
-        if "sqs" in cfg.iam.policies:
-            extras.append(
-                aws.iam.RolePolicyAttachment(
-                    f"{ctx.pulumi_name}-sqs-consume",
-                    role=scaffold.role_name,
-                    policy_arn=cfg.iam.policies["sqs"],
-                )
+        policy_doc = cast(
+            Any,
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Sid": "ConsumeOwnQueue",
+                        "Effect": "Allow",
+                        "Action": [
+                            "sqs:ReceiveMessage",
+                            "sqs:DeleteMessage",
+                            "sqs:ChangeMessageVisibility",
+                            "sqs:GetQueueAttributes",
+                        ],
+                        "Resource": queue.arn,
+                    }
+                ],
+            },
+        )
+        extras.append(
+            aws.iam.RolePolicy(
+                f"{ctx.pulumi_name}-sqs-consume",
+                role=scaffold.role_name,
+                policy=pulumi.Output.json_dumps(policy_doc),
             )
+        )
         extras.append(
             aws.lambda_.EventSourceMapping(
                 f"{ctx.pulumi_name}-mapping",

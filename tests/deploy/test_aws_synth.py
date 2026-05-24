@@ -408,6 +408,8 @@ def test_synth_stack_relational_can_use_aurora_serverless_v2(tmp_path: Path) -> 
 
 def test_synth_stack_job_emits_sqs_worker(tmp_path: Path) -> None:
     """`@app.job` emits the SQS queue + Lambda worker pair with mapping."""
+    import asyncio
+
     app = App("svc")
 
     @app.job
@@ -428,9 +430,19 @@ def test_synth_stack_job_emits_sqs_worker(tmp_path: Path) -> None:
     extra_class_names = [r.__class__.__name__ for r in result.extras]
     assert "Queue" in extra_class_names
     assert "EventSourceMapping" in extra_class_names
+    assert extra_class_names.count("RolePolicyAttachment") == 1
+    assert extra_class_names.count("RolePolicy") == 1
     # Queue appears before the Lambda scaffolding so its URL can flow
     # into the function's env vars at construction time.
     assert extra_class_names.index("Queue") < extra_class_names.index("Role")
+
+    queue = next(resource for resource in result.extras if resource.__class__.__name__ == "Queue")
+    queue_policy = next(
+        resource for resource in result.extras if resource.__class__.__name__ == "RolePolicy"
+    )
+    queue_arn = asyncio.get_event_loop().run_until_complete(queue.arn.future())
+    policy_json = asyncio.get_event_loop().run_until_complete(queue_policy.policy.future())
+    assert json.loads(policy_json)["Statement"][0]["Resource"] == queue_arn
 
     # The queue URL is re-exported to peers so a separate FUNCTION can
     # enqueue work via the standard peer-env-var mechanism.
