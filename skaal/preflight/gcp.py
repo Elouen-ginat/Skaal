@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-import shutil
-import subprocess
+import base64
+import json
+import os
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from rich.console import Console
 
@@ -15,6 +17,7 @@ from skaal.errors import MissingExtraError, SkaalDeployError
 from skaal.inference.model import ResourceKind
 
 if TYPE_CHECKING:
+    from google.auth.credentials import Credentials
     from google.cloud import service_usage_v1
 
 __all__ = [
@@ -81,30 +84,92 @@ def preflight_gcp_target(bound: Plan, env: Environment) -> None:
 
 
 def _ensure_docker_artifact_registry_auth(env: Environment) -> None:
-    """Configure Docker as a credential helper for Artifact Registry."""
+    """Write an ADC-backed Docker auth entry for Artifact Registry."""
     hostname = f"{env.region}-docker.pkg.dev" if env.region else "us-docker.pkg.dev"
-    gcloud = shutil.which("gcloud")
-    if gcloud is None:
-        raise SkaalDeployError(
-            "GCP deploy needs to push container images to Artifact Registry "
-            "at "
-            f"{hostname}, but the `gcloud` CLI is not on PATH. Install the "
-            "Google Cloud SDK (https://cloud.google.com/sdk/docs/install) "
-            "and re-run."
-        )
+    token = _artifact_registry_access_token()
+    config_path = _docker_config_path()
+    config = _load_docker_config(config_path)
+
+    raw_cred_helpers = config.get("credHelpers")
+    cred_helpers = (
+        cast(dict[str, str], raw_cred_helpers) if isinstance(raw_cred_helpers, dict) else {}
+    )
+    cred_helpers.pop(hostname, None)
+    if cred_helpers:
+        config["credHelpers"] = cred_helpers
+    else:
+        config.pop("credHelpers", None)
+
+    raw_auths = config.get("auths")
+    auths = cast(dict[str, object], raw_auths) if isinstance(raw_auths, dict) else {}
+    auths[hostname] = {"auth": _docker_basic_auth("oauth2accesstoken", token)}
+    config["auths"] = auths
+
+    _write_docker_config(config_path, config)
+
+
+def _artifact_registry_access_token() -> str:
+    """Return an OAuth access token for Artifact Registry from ADC."""
     try:
-        subprocess.run(
-            [gcloud, "auth", "configure-docker", hostname, "--quiet"],
-            check=True,
-            capture_output=True,
-            timeout=30,
-        )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-        stderr = getattr(exc, "stderr", b"")
-        detail = stderr.decode("utf-8", errors="replace") if stderr else str(exc)
-        raise SkaalDeployError(
-            f"Could not configure Docker auth for {hostname}: {detail.strip()}"
+        import google.auth
+        from google.auth.transport.requests import Request
+    except ImportError as exc:
+        raise MissingExtraError(
+            "`skaal deploy` for GCP requires the Google Cloud SDKs. Install them with "
+            "`pip install 'skaal[deploy,gcp]'`."
         ) from exc
+
+    try:
+        credentials = cast(
+            "Credentials",
+            google.auth.default(  # pyright: ignore[reportUnknownMemberType]
+                scopes=["https://www.googleapis.com/auth/cloud-platform"]
+            )[0],
+        )
+        credentials.refresh(Request())  # pyright: ignore[reportUnknownMemberType]
+    except Exception as exc:  # pragma: no cover - machine auth state
+        raise SkaalDeployError(
+            "GCP deploy requires Application Default Credentials. Run "
+            "`gcloud auth application-default login` or set `GOOGLE_APPLICATION_CREDENTIALS`."
+        ) from exc
+
+    token = credentials.token
+    if token is None or not token:
+        raise SkaalDeployError(
+            "GCP deploy could not acquire an Artifact Registry access token from "
+            "Application Default Credentials."
+        )
+    return token
+
+
+def _docker_config_path() -> Path:
+    """Return Docker's config path, honoring `DOCKER_CONFIG`."""
+    docker_dir = Path(os.environ.get("DOCKER_CONFIG", Path.home() / ".docker"))
+    return docker_dir / "config.json"
+
+
+def _load_docker_config(path: Path) -> dict[str, object]:
+    """Load Docker's config file, defaulting to an empty object."""
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise SkaalDeployError(f"Could not parse Docker config at {path}: {exc.msg}.") from exc
+    if not isinstance(raw, dict):
+        raise SkaalDeployError(f"Docker config at {path} must be a JSON object.")
+    return cast(dict[str, object], raw)
+
+
+def _write_docker_config(path: Path, config: dict[str, object]) -> None:
+    """Persist Docker config, creating the parent directory when needed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _docker_basic_auth(username: str, password: str) -> str:
+    """Return a Docker `auth` field value for one username/password pair."""
+    return base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
 
 
 def _gcp_service_usage_client() -> service_usage_v1.ServiceUsageClient:

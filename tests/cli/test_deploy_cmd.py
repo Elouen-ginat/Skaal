@@ -7,6 +7,8 @@ clean `MissingExtraError` when the optional extras aren't installed.
 
 from __future__ import annotations
 
+import base64
+import json
 import sys
 import textwrap
 from io import StringIO
@@ -17,6 +19,7 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
+import skaal.preflight.gcp as gcp_preflight
 from skaal import App, Store
 from skaal.binding.model import BackendConfig, Environment, LockFile, Target
 from skaal.cli.deploy_cmd import _print_stack_outputs
@@ -418,3 +421,70 @@ def test_gcp_batch_enable_services_is_noop_on_empty_input() -> None:
 
     assert gcp_batch_enable_services(client, "acme-prod", ()) is True
     assert client.batch_enable_calls == []
+
+
+def test_ensure_docker_artifact_registry_auth_writes_adc_token_and_drops_gcloud_helper(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    docker_dir = tmp_path / "docker"
+    docker_dir.mkdir()
+    config_path = docker_dir / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "auths": {"keep.pkg.dev": {"auth": "keep"}},
+                "credHelpers": {
+                    "keep.pkg.dev": "gcloud",
+                    "us-central1-docker.pkg.dev": "gcloud",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DOCKER_CONFIG", str(docker_dir))
+    monkeypatch.setattr(
+        "skaal.preflight.gcp._artifact_registry_access_token",
+        lambda: "token-123",
+    )
+
+    env = Environment(
+        name="prod",
+        target=Target.GCP,
+        region="us-central1",
+        backends={"gcp": BackendConfig(project="acme-prod")},
+    )
+
+    gcp_preflight._ensure_docker_artifact_registry_auth(env)
+
+    updated = json.loads(config_path.read_text(encoding="utf-8"))
+    assert updated["auths"]["keep.pkg.dev"] == {"auth": "keep"}
+    assert updated["auths"]["us-central1-docker.pkg.dev"] == {
+        "auth": base64.b64encode(b"oauth2accesstoken:token-123").decode("ascii")
+    }
+    assert updated["credHelpers"] == {"keep.pkg.dev": "gcloud"}
+
+
+def test_ensure_docker_artifact_registry_auth_rejects_invalid_docker_config(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    docker_dir = tmp_path / "docker"
+    docker_dir.mkdir()
+    config_path = docker_dir / "config.json"
+    config_path.write_text("{not-json", encoding="utf-8")
+    monkeypatch.setenv("DOCKER_CONFIG", str(docker_dir))
+    monkeypatch.setattr(
+        "skaal.preflight.gcp._artifact_registry_access_token",
+        lambda: "token-123",
+    )
+
+    env = Environment(
+        name="prod",
+        target=Target.GCP,
+        region="us-central1",
+        backends={"gcp": BackendConfig(project="acme-prod")},
+    )
+
+    with pytest.raises(SkaalDeployError, match="Could not parse Docker config"):
+        gcp_preflight._ensure_docker_artifact_registry_auth(env)
