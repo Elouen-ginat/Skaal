@@ -83,19 +83,25 @@ class PostgresSynth(SynthModule[AwsConfig]):
             aurora_extras: list[object] = [cluster]
             extras = [*aurora_extras, *extras]
         else:
+            instance_kwargs: dict[str, Any] = {
+                "allocated_storage": cfg.allocated_storage_gb,
+                "engine": "postgres",
+                "engine_version": cfg.engine_version,
+                "instance_class": cfg.instance_class,
+                "db_name": cfg.db_name,
+                "username": cfg.username,
+                "skip_final_snapshot": cfg.skip_final_snapshot,
+                "publicly_accessible": cfg.publicly_accessible,
+                "tags": ctx.tags,
+            }
+            if cfg.manage_master_user_password:
+                instance_kwargs["manage_master_user_password"] = True
+            else:
+                instance_kwargs["password"] = password
+
             primary = aws.rds.Instance(
                 ctx.pulumi_name,
-                allocated_storage=cfg.allocated_storage_gb,
-                engine="postgres",
-                engine_version=cfg.engine_version,
-                instance_class=cfg.instance_class,
-                db_name=cfg.db_name,
-                username=cfg.username,
-                manage_master_user_password=cfg.manage_master_user_password,
-                password=password,
-                skip_final_snapshot=cfg.skip_final_snapshot,
-                publicly_accessible=cfg.publicly_accessible,
-                tags=ctx.tags,
+                **instance_kwargs,
             )
             if cfg.manage_master_user_password:
                 secret_arn = primary.master_user_secrets[0].secret_arn
@@ -146,24 +152,30 @@ class PostgresSynth(SynthModule[AwsConfig]):
         password: pulumi.Input[str] | None,
     ) -> tuple[aws.rds.Cluster, aws.rds.ClusterInstance, pulumi.Output[str]]:
         aurora_engine = aws.rds.EngineType("aurora-postgresql")
-        cluster = aws.rds.Cluster(
-            ctx.pulumi_name,
-            cluster_identifier=ctx.pulumi_name,
-            engine=aurora_engine,
-            engine_mode="provisioned",
-            engine_version=cfg.engine_version,
-            database_name=cfg.db_name,
-            master_username=cfg.username,
-            manage_master_user_password=cfg.manage_master_user_password,
-            master_password=password,
-            skip_final_snapshot=cfg.skip_final_snapshot,
-            storage_encrypted=True,
-            serverlessv2_scaling_configuration=aws.rds.ClusterServerlessv2ScalingConfigurationArgs(
+        cluster_kwargs: dict[str, Any] = {
+            "cluster_identifier": ctx.pulumi_name,
+            "engine": aurora_engine,
+            "engine_mode": "provisioned",
+            "engine_version": cfg.engine_version,
+            "database_name": cfg.db_name,
+            "master_username": cfg.username,
+            "skip_final_snapshot": cfg.skip_final_snapshot,
+            "storage_encrypted": True,
+            "serverlessv2_scaling_configuration": aws.rds.ClusterServerlessv2ScalingConfigurationArgs(
                 min_capacity=cfg.serverless_v2_min_capacity,
                 max_capacity=cfg.serverless_v2_max_capacity,
                 seconds_until_auto_pause=cfg.serverless_v2_seconds_until_auto_pause,
             ),
-            tags=ctx.tags,
+            "tags": ctx.tags,
+        }
+        if cfg.manage_master_user_password:
+            cluster_kwargs["manage_master_user_password"] = True
+        else:
+            cluster_kwargs["master_password"] = password
+
+        cluster = aws.rds.Cluster(
+            ctx.pulumi_name,
+            **cluster_kwargs,
         )
         instance = aws.rds.ClusterInstance(
             f"{ctx.pulumi_name}-instance",

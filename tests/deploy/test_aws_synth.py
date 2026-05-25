@@ -38,11 +38,14 @@ from skaal.resources import (  # noqa: E402
     Target,
 )
 
+RECORDED_RESOURCES: list[tuple[str, str, dict[str, Any]]] = []
+
 
 class _Mocks(pulumi.runtime.Mocks):
     """Deterministic Pulumi mocks for synth-time assertions."""
 
     def new_resource(self, args: pulumi.runtime.MockResourceArgs) -> tuple[str, dict[str, Any]]:
+        RECORDED_RESOURCES.append((args.typ, args.name, dict(args.inputs)))
         outputs = dict(args.inputs)
         outputs.setdefault("arn", f"arn:aws:mock::{args.name}")
         outputs.setdefault("name", args.name)
@@ -72,6 +75,7 @@ class _Mocks(pulumi.runtime.Mocks):
 def _mocks() -> None:
     import asyncio
 
+    RECORDED_RESOURCES.clear()
     try:
         asyncio.get_event_loop()
     except DeprecationWarning:
@@ -79,6 +83,8 @@ def _mocks() -> None:
     except RuntimeError:
         asyncio.set_event_loop(asyncio.new_event_loop())
     pulumi.runtime.set_mocks(_Mocks(), preview=False)
+    yield
+    RECORDED_RESOURCES.clear()
 
 
 def _app_with_function() -> App:
@@ -403,6 +409,18 @@ def test_synth_stack_relational_emits_rds_secret_bundle(tmp_path: Path) -> None:
     assert "SecretVersion" in extra_class_names
     assert any(key.endswith("_SECRET_ARN") for key in result.env_vars)
 
+    import asyncio
+
+    asyncio.get_event_loop().run_until_complete(result.primary.address.future())
+    rds_records = [
+        inputs for token, _name, inputs in RECORDED_RESOURCES if token.startswith("aws:rds/")
+    ]
+    assert rds_records, RECORDED_RESOURCES
+    instance_inputs = rds_records[0]
+    assert "password" in instance_inputs
+    assert "manageMasterUserPassword" not in instance_inputs
+    assert "manage_master_user_password" not in instance_inputs
+
 
 def test_synth_stack_relational_can_use_aurora_serverless_v2(tmp_path: Path) -> None:
     from sqlmodel import Field
@@ -451,6 +469,65 @@ def test_synth_stack_relational_can_use_aurora_serverless_v2(tmp_path: Path) -> 
     assert "SecretVersion" in extra_class_names
     assert any(key.endswith("_HOST") for key in result.env_vars)
     assert any(key.endswith("_SECRET_ARN") for key in result.env_vars)
+
+
+def test_synth_stack_relational_managed_password_omits_inline_password(tmp_path: Path) -> None:
+    from sqlmodel import Field
+
+    from skaal import Table
+    from skaal.backends.tokens import Postgres
+
+    app = App("svc")
+
+    @app.storage(kind="relational")
+    class ManagedComments(Table[Postgres], table=True):
+        __tablename__ = "managed_comments_for_aws_synth"  # type: ignore[assignment]
+
+        id: int | None = Field(default=None, primary_key=True)
+        body: str
+
+    @app.expose()
+    async def list_managed_comments() -> dict[str, str]:
+        return {"status": "ok"}
+
+    env = Environment(
+        project="test",
+        name="prod",
+        target=Target.AWS,
+        region="us-east-1",
+        aws=AwsEnvConfig(postgres=PostgresConfig(manage_master_user_password=True)),
+    )
+    bound = _bound(app, env)
+    build_dir = _build(app, bound, env, tmp_path)
+
+    results = synthesize_stack(bound, env, build_dir)
+    relational_id = next(r for r in results if "ManagedComments" in r)
+    result = results[relational_id]
+
+    assert result.primary.__class__.__name__ == "Instance"
+    extra_class_names = {resource.__class__.__name__ for resource in result.extras}
+    assert "RandomPassword" not in extra_class_names
+    assert "Secret" not in extra_class_names
+    assert "SecretVersion" not in extra_class_names
+
+    import asyncio
+
+    asyncio.get_event_loop().run_until_complete(result.primary.address.future())
+
+    rds_records = [
+        (token, name, inputs)
+        for token, name, inputs in RECORDED_RESOURCES
+        if token.startswith("aws:rds/")
+    ]
+    assert rds_records, RECORDED_RESOURCES
+    summary = [(token, name, sorted(inputs)) for token, name, inputs in rds_records]
+    _token, _name, instance_inputs = rds_records[0]
+    manage_password = instance_inputs.get(
+        "manageMasterUserPassword",
+        instance_inputs.get("manage_master_user_password"),
+    )
+    assert manage_password is True, summary
+    assert "password" not in instance_inputs
 
 
 def test_synth_stack_job_emits_sqs_worker(tmp_path: Path) -> None:
