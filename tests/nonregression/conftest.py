@@ -25,7 +25,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -124,6 +124,13 @@ class SessionStackSpec:
     deploy_budget_seconds: int = DEPLOY_BUDGET_SECONDS
     leak_check: bool = True
     aws_region: str | None = None
+    # Extra files written into `project_dir/` alongside the copied example
+    # (filename → file content). Threaded through `_managed_stack` so tests
+    # can drop a small wrapper module that overrides `app.envs["prod"]`
+    # without modifying the shared example. Mainly used by the GCP tests
+    # post Phase 9 Stage 3, where the deleted `skaal.toml` overlay can no
+    # longer flip the example's inline AWS env to GCP.
+    extra_files: Mapping[str, str] | None = None
     gcp_project: str | None = None
 
 
@@ -248,10 +255,20 @@ def _run(
     return completed
 
 
-def _copy_example(repo_root: Path, example: str, dest: Path, skaal_toml: str) -> None:
+def _copy_example(
+    repo_root: Path,
+    example: str,
+    dest: Path,
+    skaal_toml: str,
+    extra_files: Mapping[str, str] | None = None,
+) -> None:
     src = repo_root / "examples" / example
     shutil.copytree(src, dest / "app", dirs_exist_ok=True)
     (dest / "skaal.toml").write_text(skaal_toml, encoding="utf-8")
+    for filename, content in (extra_files or {}).items():
+        target_path = dest / filename
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(content, encoding="utf-8")
 
 
 def _stack_workdir(project_dir: Path, env_name: str) -> Path:
@@ -607,6 +624,7 @@ def _managed_stack(
     leak_check: bool = True,
     aws_region: str | None = None,
     gcp_project: str | None = None,
+    extra_files: Mapping[str, str] | None = None,
 ) -> Iterator[DeployedStack]:
     """Provision `example`, yield the handle, destroy, and leak-check.
 
@@ -621,7 +639,7 @@ def _managed_stack(
     """
     repo_root = Path(__file__).resolve().parents[2]
     project_dir.mkdir(parents=True, exist_ok=True)
-    _copy_example(repo_root, example, project_dir, skaal_toml)
+    _copy_example(repo_root, example, project_dir, skaal_toml, extra_files=extra_files)
 
     app_name = _resolve_app_name(project_dir, app_spec)
 
@@ -737,6 +755,7 @@ def deployed_stack(
     leak_check: bool = True,
     aws_region: str | None = None,
     gcp_project: str | None = None,
+    extra_files: Mapping[str, str] | None = None,
 ) -> Iterator[DeployedStack]:
     project_dir = tmp_path / f"{example}_{target}"
     with _managed_stack(
@@ -750,6 +769,7 @@ def deployed_stack(
         leak_check=leak_check,
         aws_region=aws_region,
         gcp_project=gcp_project,
+        extra_files=extra_files,
     ) as handle:
         yield handle
 
@@ -779,6 +799,7 @@ def session_stack(
         leak_check=spec.leak_check,
         aws_region=spec.aws_region,
         gcp_project=spec.gcp_project,
+        extra_files=spec.extra_files,
     ) as handle:
         yield handle
 

@@ -4,6 +4,8 @@ Exercises every public decorator (KV + blob + relational storage, channel,
 function with full resilience policies, job, two schedule kinds, sub-module
 composition) on top of the GCP deploy path: Cloud Run + Firestore +
 Cloud SQL + GCS + Cloud Scheduler + Pub/Sub.
+
+See `test_gcp_deploy` for the rationale behind the wrapper-module env override.
 """
 
 from __future__ import annotations
@@ -27,13 +29,31 @@ GCP_REGION_ENV = "SKAAL_NONREGRESSION_GCP_REGION"
 def _skaal_toml(project: str, region: str) -> str:
     return textwrap.dedent(
         f"""
+        # Dead file post-ADR 043 §4 — see `test_gcp_deploy` docstring.
         [env.prod]
         target = "gcp"
         region = "{region}"
-
-        [env.prod.backends.gcp]
         project = "{project}"
         """
+    ).lstrip()
+
+
+def _gcp_env_wrapper(project: str, region: str) -> str:
+    return textwrap.dedent(
+        f'''
+        """Test-only wrapper that re-targets the example's `prod` env at GCP."""
+
+        from app.app import app
+        from skaal.binding import Environment
+        from skaal.resources import Target
+
+        app.envs["prod"] = Environment(
+            name="prod",
+            target=Target.GCP,
+            project={project!r},
+            region={region!r},
+        )
+        '''
     ).lstrip()
 
 
@@ -55,10 +75,12 @@ def test_kitchen_sink_gcp_deploy(tmp_path: Path) -> None:
         example="nonregression_kitchen_sink",
         skaal_toml=_skaal_toml(project, region),
         env_name="prod",
-        app_spec="app.app:app",
+        app_spec="wrapper:app",
         target="gcp",
         deploy_budget_seconds=900,
         gcp_project=project,
+        # Ship the wrapper as a package (see `test_gcp_deploy` for rationale).
+        extra_files={"wrapper/__init__.py": _gcp_env_wrapper(project, region)},
     ) as stack:
         base_url = find_endpoint_url(stack.deploy_stdout, marker="run.app")
 
