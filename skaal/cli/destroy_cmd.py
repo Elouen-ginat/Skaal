@@ -13,6 +13,7 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
+from skaal._optional import optional_import
 from skaal.cli._errors import cli_error_boundary
 from skaal.cli._load import (
     load_app,
@@ -24,7 +25,7 @@ from skaal.cli._load import (
 from skaal.cli._params import Argument, Option
 from skaal.cli._pulumi import apply_pulumi_defaults
 from skaal.deploy import PulumiProgram, build_artefacts, get_target, pulumi_program_for
-from skaal.errors import MissingExtraError, SkaalDeployError
+from skaal.errors import SkaalDeployError
 from skaal.resources import BoundPlan, Environment
 
 app = typer.Typer(
@@ -126,13 +127,7 @@ def _destroy_pulumi(
 ) -> None:
     """Invoke the Pulumi Automation API to destroy and remove an existing stack."""
     apply_pulumi_defaults(console)
-    try:
-        from pulumi import automation as auto
-    except ImportError as exc:
-        raise MissingExtraError(
-            "`skaal destroy` requires the Pulumi SDKs. Install them with "
-            "`pip install 'skaal[deploy,aws]'`."
-        ) from exc
+    auto = optional_import("pulumi.automation", extra="deploy", feature="`skaal destroy`")
 
     __import__(f"skaal.deploy.{env.target.value}")
     target = get_target(env.target)

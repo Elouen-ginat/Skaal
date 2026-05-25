@@ -24,22 +24,31 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     runtime.state.scheduler_started = True
 
     async def _startup() -> None:
-        from apscheduler.schedulers.asyncio import AsyncIOScheduler
-        from apscheduler.triggers.cron import CronTrigger
-        from apscheduler.triggers.interval import IntervalTrigger
-
+        from skaal._optional import optional_import
         from skaal.schedule import Cron, Every
 
-        sched: AsyncIOScheduler = AsyncIOScheduler()
+        asyncio_mod = optional_import(
+            "apscheduler.schedulers.asyncio", extra="runtime", feature="local schedule adapter"
+        )
+        cron_mod = optional_import(
+            "apscheduler.triggers.cron", extra="runtime", feature="local schedule adapter"
+        )
+        interval_mod = optional_import(
+            "apscheduler.triggers.interval", extra="runtime", feature="local schedule adapter"
+        )
+
+        sched: Any = asyncio_mod.AsyncIOScheduler()
         for resource, fn in runtime.state.schedules:
             overrides = resource.resource.overrides
             trigger = overrides.trigger
             timezone: str = overrides.schedule_timezone or "UTC"
             aps_trigger: Any
             if isinstance(trigger, Every):
-                aps_trigger = IntervalTrigger(seconds=int(trigger.seconds), timezone=timezone)
+                aps_trigger = interval_mod.IntervalTrigger(
+                    seconds=int(trigger.seconds), timezone=timezone
+                )
             elif isinstance(trigger, Cron):
-                aps_trigger = cast(Any, CronTrigger).from_crontab(
+                aps_trigger = cast(Any, cron_mod.CronTrigger).from_crontab(
                     trigger.expression, timezone=timezone
                 )
             else:

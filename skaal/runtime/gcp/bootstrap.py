@@ -7,8 +7,9 @@ import os
 from collections.abc import Awaitable, Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
+from skaal._optional import optional_import
 from skaal.app import App
-from skaal.errors import RuntimeWiringError, SecretMissingError
+from skaal.errors import MissingExtraError, RuntimeWiringError, SecretMissingError
 from skaal.resources import Resource
 from skaal.runtime._registry import RuntimeBackendFactoryContext, get_runtime_target
 from skaal.runtime.gcp.target import GCP_RUNTIME_TARGET_NAME
@@ -35,8 +36,11 @@ if TYPE_CHECKING:
 else:
 
     def _secretmanager_client() -> GcpSecretManagerClient:
-        from google.cloud import secretmanager
-
+        secretmanager = optional_import(
+            "google.cloud.secretmanager",
+            extra="secrets-gcp",
+            feature="GCP Secret Manager",
+        )
         return cast(GcpSecretManagerClient, secretmanager.SecretManagerServiceClient())
 
 
@@ -136,11 +140,11 @@ class GcpSecretResolver:
 
         try:
             client = _secretmanager_client()
-        except ImportError as exc:
+        except MissingExtraError as exc:
             raise SecretMissingError(
                 spec.name,
                 self.provider,
-                detail="google-cloud-secret-manager is required for GCP cold-start secret wiring",
+                detail=str(exc),
             ) from exc
         name = f"projects/{self._project or '-'}/secrets/{secret_id}/versions/latest"
         try:

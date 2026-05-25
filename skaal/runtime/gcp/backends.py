@@ -7,7 +7,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from urllib.parse import quote_plus
 
-from skaal.errors import RuntimeWiringError
+from skaal._optional import optional_import
+from skaal.errors import MissingExtraError, RuntimeWiringError
 from skaal.runtime._registry import RuntimeBackendFactoryContext
 
 
@@ -29,8 +30,11 @@ if TYPE_CHECKING:
 else:
 
     def _secretmanager_client() -> GcpSecretManagerClient:
-        from google.cloud import secretmanager
-
+        secretmanager = optional_import(
+            "google.cloud.secretmanager",
+            extra="secrets-gcp",
+            feature="Cloud SQL runtime wiring",
+        )
         return cast(GcpSecretManagerClient, secretmanager.SecretManagerServiceClient())
 
 
@@ -123,10 +127,8 @@ def load_secret_payload(secret_id: str, *, project: str | None) -> dict[str, Any
     """Read a Secret Manager secret's latest version as JSON."""
     try:
         client = _secretmanager_client()
-    except ImportError as exc:  # pragma: no cover - exercised when extras absent
-        raise RuntimeWiringError(
-            "Cloud SQL runtime wiring requires google-cloud-secret-manager."
-        ) from exc
+    except MissingExtraError as exc:  # pragma: no cover - exercised when extras absent
+        raise RuntimeWiringError(str(exc)) from exc
     name = f"projects/{project or '-'}/secrets/{secret_id}/versions/latest"
     try:
         response = client.access_secret_version(request={"name": name})

@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING, cast
 
 from rich.console import Console
 
+from skaal._optional import optional_import
 from skaal.binding.registry import all_entries
 from skaal.deploy.gcp._project import resolve_gcp_project
-from skaal.errors import MissingExtraError, SkaalDeployError
+from skaal.errors import SkaalDeployError
 from skaal.preflight.api_requirements import compute_requirements
 from skaal.resources import BoundPlan, Environment, Target
 
@@ -127,19 +128,16 @@ def _should_use_gcloud_cred_helper(config: dict[str, object]) -> bool:
 
 def _artifact_registry_access_token() -> str:
     """Return an OAuth access token for Artifact Registry from ADC."""
-    try:
-        import google.auth
-        from google.auth.transport.requests import Request
-    except ImportError as exc:
-        raise MissingExtraError(
-            "`skaal deploy` for GCP requires the Google Cloud SDKs. Install them with "
-            "`pip install 'skaal[deploy,gcp]'`."
-        ) from exc
+    google_auth = optional_import("google.auth", extra="gcp", feature="GCP deploy")
+    requests_transport = optional_import(
+        "google.auth.transport.requests", extra="gcp", feature="GCP deploy"
+    )
+    Request = requests_transport.Request
 
     try:
         credentials = cast(
             "Credentials",
-            google.auth.default(  # pyright: ignore[reportUnknownMemberType]
+            google_auth.default(  # pyright: ignore[reportUnknownMemberType]
                 scopes=["https://www.googleapis.com/auth/cloud-platform"]
             )[0],
         )
@@ -191,13 +189,9 @@ def _docker_basic_auth(username: str, password: str) -> str:
 
 def _gcp_service_usage_client() -> service_usage_v1.ServiceUsageClient:
     """Return a configured Service Usage client."""
-    try:
-        from google.cloud import service_usage_v1
-    except ImportError as exc:
-        raise MissingExtraError(
-            "`skaal deploy` for GCP requires the Google Cloud SDKs. Install them with "
-            "`pip install 'skaal[deploy,gcp]'`."
-        ) from exc
+    service_usage_v1 = optional_import(
+        "google.cloud.service_usage_v1", extra="gcp", feature="GCP deploy preflight"
+    )
 
     try:
         return service_usage_v1.ServiceUsageClient()
@@ -245,8 +239,13 @@ def gcp_disabled_services(
     services: Sequence[str],
 ) -> tuple[str, ...]:
     """Return the subset of `services` that are not yet enabled on `project`."""
-    from google.api_core import exceptions as gax_exceptions
-    from google.cloud.service_usage_v1.types import State
+    gax_exceptions = optional_import(
+        "google.api_core.exceptions", extra="gcp", feature="GCP deploy preflight"
+    )
+    types_module = optional_import(
+        "google.cloud.service_usage_v1.types", extra="gcp", feature="GCP deploy preflight"
+    )
+    State = types_module.State
 
     disabled: list[str] = []
     for service in services:
@@ -291,7 +290,9 @@ def gcp_batch_enable_services(
         return True
     safe_services = [_validated_gcp_service_name(s) for s in services]
 
-    from google.api_core import exceptions as gax_exceptions
+    gax_exceptions = optional_import(
+        "google.api_core.exceptions", extra="gcp", feature="GCP deploy preflight"
+    )
 
     try:
         operation = client.batch_enable_services(  # pyright: ignore[reportUnknownMemberType]

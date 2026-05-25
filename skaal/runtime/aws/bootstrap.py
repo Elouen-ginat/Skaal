@@ -7,8 +7,9 @@ import os
 from collections.abc import Awaitable, Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
+from skaal._optional import optional_import
 from skaal.app import App
-from skaal.errors import RuntimeWiringError, SecretMissingError
+from skaal.errors import MissingExtraError, RuntimeWiringError, SecretMissingError
 from skaal.resources import Resource
 from skaal.runtime._registry import RuntimeBackendFactoryContext, get_runtime_target
 from skaal.runtime.aws.backends import aws_region
@@ -28,8 +29,7 @@ if TYPE_CHECKING:
 else:
 
     def _secretsmanager_client(region: str | None) -> AwsSecretsManagerClient:
-        import boto3
-
+        boto3 = optional_import("boto3", extra="aws", feature="AWS Secrets Manager")
         return cast(AwsSecretsManagerClient, boto3.client("secretsmanager", region_name=region))
 
 
@@ -129,11 +129,11 @@ class AwsRuntimeSecretResolver:
 
         try:
             client = _secretsmanager_client(self._region)
-        except ImportError as exc:
+        except MissingExtraError as exc:
             raise SecretMissingError(
                 spec.name,
                 self.provider,
-                detail="boto3 is required for AWS cold-start secret wiring",
+                detail=str(exc),
             ) from exc
         try:
             response = cast(

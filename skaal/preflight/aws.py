@@ -20,7 +20,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 from rich.console import Console
 
-from skaal.errors import MissingExtraError, SkaalDeployError
+from skaal._optional import optional_import
+from skaal.errors import SkaalDeployError
 from skaal.iam.identity import RuntimeIdentity
 from skaal.iam.planner import plan_identities
 from skaal.resources import BoundPlan, Environment
@@ -128,13 +129,7 @@ def _finalize(findings: Sequence[PreflightFinding]) -> PreflightReport:
 
 def _aws_clients(region: str | None) -> tuple[STSClient, IAMClient]:
     """Return STS + IAM clients, raising a clean error when boto3 is absent."""
-    try:
-        import boto3
-    except ImportError as exc:
-        raise MissingExtraError(
-            "`skaal deploy` for AWS requires the AWS SDKs. Install them with "
-            "`pip install 'skaal[deploy,aws]'`."
-        ) from exc
+    boto3 = optional_import("boto3", extra="aws", feature="AWS deploy preflight")
 
     sts: STSClient = boto3.client("sts", region_name=region)
     iam: IAMClient = boto3.client("iam", region_name=region)

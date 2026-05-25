@@ -22,6 +22,7 @@ from typing import Any, cast
 import pulumi
 import pulumi_gcp as gcp
 
+from skaal._pulumi_gcp_quiet import BucketIAMMember, DatasetIamMember
 from skaal.deploy._protocol import SynthContext
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.iam.actions import roles_for
@@ -142,7 +143,7 @@ def _resource_binding(
     name = f"{ctx.pulumi_name}-role-{index}"
 
     if planned.backend == "gcs":
-        return gcp.storage.BucketIAMMember(
+        return BucketIAMMember(
             name,
             bucket=primary.name,
             role=role,
@@ -165,7 +166,7 @@ def _resource_binding(
             member=member,
         )
     if planned.backend == "bigquery":
-        return gcp.bigquery.DatasetIamMember(
+        return DatasetIamMember(
             name,
             dataset_id=primary.dataset_id,
             project=project,

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-import pulumi_gcp as gcp
-
+from skaal._pulumi_gcp_quiet import Bucket
 from skaal.backends.tokens import Gcs
 from skaal.deploy._protocol import (
     SynthContext,
@@ -48,7 +47,7 @@ class GcsSynth(SynthModule[GcpConfig]):
         # (default `True`). Without it a non-empty bucket fails destroy and
         # the bucket is orphaned — bucket names are project-global so a
         # stuck name blocks re-deploy.
-        bucket = gcp.storage.Bucket(
+        bucket = Bucket(
             ctx.pulumi_name,
             location=cfg.location,
             storage_class=cfg.storage_class,

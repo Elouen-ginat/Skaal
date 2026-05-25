@@ -7,7 +7,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from urllib.parse import quote_plus
 
-from skaal.errors import RuntimeWiringError
+from skaal._optional import optional_import
+from skaal.errors import MissingExtraError, RuntimeWiringError
 from skaal.runtime._registry import RuntimeBackendFactoryContext
 
 
@@ -21,8 +22,7 @@ if TYPE_CHECKING:
 else:
 
     def _secretsmanager_client(region: str | None) -> AwsSecretsManagerClient:
-        import boto3
-
+        boto3 = optional_import("boto3", extra="aws", feature="Postgres runtime wiring")
         return cast(AwsSecretsManagerClient, boto3.client("secretsmanager", region_name=region))
 
 
@@ -102,10 +102,8 @@ def aws_region(env: Mapping[str, str]) -> str | None:
 def load_secret_payload(secret_arn: str, *, region: str | None) -> dict[str, Any]:
     try:
         client = _secretsmanager_client(region)
-    except ImportError as exc:
-        raise RuntimeWiringError(
-            "Postgres runtime wiring requires boto3 in the Lambda image."
-        ) from exc
+    except MissingExtraError as exc:
+        raise RuntimeWiringError(str(exc)) from exc
     try:
         response = cast(dict[str, Any], client.get_secret_value(SecretId=secret_arn))
     except Exception as exc:

@@ -37,6 +37,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from skaal._optional import optional_import
 from skaal.deploy._naming import resource_slug
 from skaal.deploy.models import (
     Artefact,
@@ -45,7 +46,7 @@ from skaal.deploy.models import (
     BuildManifest,
     ManifestResourceEntry,
 )
-from skaal.errors import BuildError, MissingExtraError
+from skaal.errors import BuildError
 from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 from skaal.runtime.models import RuntimeBindingManifest
 
@@ -599,21 +600,16 @@ class _Jinja2:
     """Thin wrapper around `jinja2.Environment` that surfaces a clean error."""
 
     def __init__(self, template_root: Path) -> None:
-        try:
-            from jinja2 import Environment, FileSystemLoader, StrictUndefined
-        except ImportError as exc:  # pragma: no cover - exercised in CI matrix
-            raise MissingExtraError(
-                "`skaal build` requires jinja2. Install it via the `skaal[deploy]` extra."
-            ) from exc
+        jinja2 = optional_import("jinja2", extra="deploy", feature="`skaal build`")
         # Autoescape is intentionally disabled: the templates render
         # Dockerfiles, Python source, and TOML — not HTML. Escaping would
         # corrupt the output (e.g. mangling `>=` in a dep constraint).
         # Template inputs are fully framework-controlled (the
         # `BuildContext` pydantic model); no user-supplied request data
         # flows through this rendering path.
-        self._env: Any = Environment(  # nosec B701
-            loader=FileSystemLoader(str(template_root)),
-            undefined=StrictUndefined,
+        self._env: Any = jinja2.Environment(  # nosec B701
+            loader=jinja2.FileSystemLoader(str(template_root)),
+            undefined=jinja2.StrictUndefined,
             autoescape=False,
             keep_trailing_newline=True,
         )

@@ -13,9 +13,10 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
+from skaal._optional import optional_import
 from skaal.deploy import get_target
 from skaal.deploy._protocol import ConsoleUrlResolver
-from skaal.errors import MissingExtraError, SkaalDeployError
+from skaal.errors import SkaalDeployError
 from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 
 if TYPE_CHECKING:
@@ -93,13 +94,7 @@ def _stack_name(bound: BoundPlan, env: Environment) -> str:
 
 
 def _load_stack_deployment(bound: BoundPlan, env: Environment, *, stack_name: str) -> StackMapping:
-    try:
-        from pulumi import automation as auto
-    except ImportError as exc:
-        raise MissingExtraError(
-            "`skaal where` requires the Pulumi SDKs. Install them with "
-            "`pip install 'skaal[deploy,aws]'`."
-        ) from exc
+    auto = optional_import("pulumi.automation", extra="deploy", feature="`skaal where`")
 
     project_name = bound.app or "skaal"
     try:

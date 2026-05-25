@@ -11,6 +11,7 @@ import pytest
 pulumi = pytest.importorskip("pulumi")
 pytest.importorskip("pulumi_gcp")
 
+from skaal._pulumi_gcp_quiet import Bucket  # noqa: E402
 from skaal.deploy._protocol import SynthContext, SynthResult  # noqa: E402
 from skaal.deploy.gcp import GcpEnvConfig  # noqa: E402
 from skaal.deploy.gcp._config import GcpConfig, IamConfig  # noqa: E402
@@ -99,8 +100,6 @@ def _context(
 
 
 def test_service_account_for_emits_project_and_bucket_bindings() -> None:
-    import pulumi_gcp as gcp
-
     photos = _planned(qualname="Photos", kind=ResourceKind.BLOB, backend="gcs")
     handler = _planned(
         qualname="handler",
@@ -109,7 +108,7 @@ def test_service_account_for_emits_project_and_bucket_bindings() -> None:
         permissions=(Permission(verb=PermissionVerb.READ, target=photos.resource.id),),
     )
     plan = BoundPlan(app="svc", environment="prod", resources=(photos, handler))
-    bucket = gcp.storage.Bucket("photos-bucket", location="US")
+    bucket = Bucket("photos-bucket", location="US")
     identity = RuntimeIdentity(
         id=handler.resource.id,
         permissions=handler.resource.overrides.permissions,

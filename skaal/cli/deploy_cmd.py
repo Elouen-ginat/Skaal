@@ -21,6 +21,7 @@ from typing import Any
 import typer
 from rich.console import Console
 
+from skaal._optional import optional_import
 from skaal.cli._errors import cli_error_boundary
 from skaal.cli._load import (
     load_app,
@@ -37,7 +38,7 @@ from skaal.deploy import (
     get_target,
     pulumi_program_for,
 )
-from skaal.errors import MissingExtraError, SkaalDeployError
+from skaal.errors import SkaalDeployError
 from skaal.preflight import run_preflight
 from skaal.resources import BoundPlan, Environment, LockEntry, LockFile
 
@@ -156,13 +157,7 @@ def _run_pulumi(
     apply_pulumi_defaults(console)
     run_preflight(bound=bound, env=env)
 
-    try:
-        from pulumi import automation as auto
-    except ImportError as exc:
-        raise MissingExtraError(
-            "`skaal deploy` requires the Pulumi SDKs. Install them with "
-            "`pip install 'skaal[deploy,aws]'`."
-        ) from exc
+    auto = optional_import("pulumi.automation", extra="deploy", feature="`skaal deploy`")
 
     # Importing the target package registers the target; the program
     # callable would do this on invocation, but we need the target
