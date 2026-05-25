@@ -81,7 +81,7 @@ def test_plan_reports_no_changes_when_lock_matches(fixture_app: str, tmp_path: P
     bound = load_plan(skaal_app, "local").bound
     lock = LockFile(
         entries={
-            ("local", resource.inferred.id): LockEntry(
+            ("local", resource.resource.id): LockEntry(
                 backend=resource.backend,
                 region=resource.region,
                 pinned_at=datetime.now(UTC),
@@ -108,7 +108,7 @@ def test_plan_reports_updates_when_code_changes_after_lock(
     bound = load_plan(skaal_app, "local").bound
     lock = LockFile(
         entries={
-            ("local", resource.inferred.id): LockEntry(
+            ("local", resource.resource.id): LockEntry(
                 backend=resource.backend,
                 region=resource.region,
                 pinned_at=datetime.now(UTC),

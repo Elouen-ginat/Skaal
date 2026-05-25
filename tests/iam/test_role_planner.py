@@ -64,7 +64,7 @@ def _planned(
         source=SourceLocation(module="app.main", qualname=qualname, file="x", line=1),
         overrides=Overrides(permissions=PermissionSet(permissions=permissions)),
     )
-    return BoundResource(inferred=resource, backend=backend, pinned=False)
+    return BoundResource(resource=resource, backend=backend, pinned=False)
 
 
 def _context(plan: BoundPlan, resource: BoundResource) -> SynthContext[AwsConfig]:
@@ -92,18 +92,18 @@ def test_iam_role_for_emits_scoped_inline_policy() -> None:
         qualname="login",
         kind=ResourceKind.FUNCTION,
         backend="lambda",
-        permissions=(Permission(verb=PermissionVerb.READ, target=sessions.inferred.id),),
+        permissions=(Permission(verb=PermissionVerb.READ, target=sessions.resource.id),),
     )
     plan = BoundPlan(app="svc", environment="prod", resources=(sessions, login))
     identity = RuntimeIdentity(
-        id=login.inferred.id,
-        permissions=login.inferred.overrides.permissions,
-        bound_to=(login.inferred.id,),
+        id=login.resource.id,
+        permissions=login.resource.overrides.permissions,
+        bound_to=(login.resource.id,),
     )
 
     planned = iam_role_for(
         identity,
-        {resource.inferred.id: resource for resource in plan.resources},
+        {resource.resource.id: resource for resource in plan.resources},
         ctx=_context(plan, login),
     )
 
@@ -131,14 +131,14 @@ def test_iam_role_for_existing_arn_skips_role_creation() -> None:
     login = _planned(qualname="login", kind=ResourceKind.FUNCTION, backend="lambda")
     plan = BoundPlan(app="svc", environment="prod", resources=(login,))
     identity = RuntimeIdentity(
-        id=login.inferred.id,
-        bound_to=(login.inferred.id,),
+        id=login.resource.id,
+        bound_to=(login.resource.id,),
         existing_principal="arn:aws:iam::123456789012:role/corp-login",
     )
 
     planned = iam_role_for(
         identity,
-        {login.inferred.id: login},
+        {login.resource.id: login},
         ctx=_context(plan, login),
     )
 

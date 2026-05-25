@@ -50,7 +50,7 @@ def plan_identities(plan: BoundPlan) -> tuple[RuntimeIdentity, ...]:
     """
     groups: OrderedDict[str, _IdentityGroup] = OrderedDict()
     for planned in plan.resources:
-        resource = planned.inferred
+        resource = planned.resource
         if resource.kind not in _COMPUTE_KINDS:
             continue
         identity_id = resource.overrides.identity or resource.id

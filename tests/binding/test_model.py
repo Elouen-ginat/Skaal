@@ -82,7 +82,7 @@ def test_bound_plan_round_trips() -> None:
         environment="local",
         resources=(
             BoundResource(
-                inferred=inferred,
+                resource=inferred,
                 backend="sqlite",
                 pinned=False,
             ),
@@ -103,7 +103,7 @@ def test_bound_resource_rejects_extra_keys() -> None:
     with pytest.raises(ValidationError):
         BoundResource.model_validate(
             {
-                "inferred": inferred.model_dump(),
+                "resource": inferred.model_dump(),
                 "backend": "sqlite",
                 "pinned": False,
                 "unknown": "rejected",

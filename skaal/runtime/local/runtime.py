@@ -134,7 +134,7 @@ class LocalRuntime:
         for resource in bound.resources:
             target: Any = runtime._resolve(resource)
             adapter: Callable[[LocalRuntime, BoundResource, Any], None] = dispatch_for(
-                resource.inferred.kind
+                resource.resource.kind
             )
             adapter(runtime, resource, target)
         return runtime
@@ -207,17 +207,17 @@ class LocalRuntime:
         _uvicorn().run(asgi, host=host, port=port, log_level="info")
 
     def _resolve(self, resource: BoundResource) -> Any:
-        if resource.inferred.kind.value == "asgi_service":
+        if resource.resource.kind.value == "asgi_service":
             return self.app
-        if resource.inferred.kind.value == "secret":
+        if resource.resource.kind.value == "secret":
             return None
 
         for obj in _iter_registered_objects(self.app):
             inferred = getattr(obj, "__skaal_inferred__", None)
-            if isinstance(inferred, Resource) and inferred.id == resource.inferred.id:
+            if isinstance(inferred, Resource) and inferred.id == resource.resource.id:
                 return obj
 
-        raise RuntimeResourceUnresolved(resource.inferred.id)
+        raise RuntimeResourceUnresolved(resource.resource.id)
 
 
 def serve(

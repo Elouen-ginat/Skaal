@@ -73,9 +73,9 @@ def resolve_where(resource_id: str, bound: BoundPlan, env: Environment) -> Locat
 
 def _bound_resource(resource_id: str, bound: BoundPlan) -> BoundResource:
     for resource in bound.resources:
-        if resource.inferred.id == resource_id:
+        if resource.resource.id == resource_id:
             return resource
-    known_ids = ", ".join([resource.inferred.id for resource in bound.resources[:5]])
+    known_ids = ", ".join([resource.resource.id for resource in bound.resources[:5]])
     suffix = ", ..." if len(bound.resources) > 5 else ""
     raise ValueError(
         f"Could not resolve {resource_id!r} to a known resource id. "
@@ -131,16 +131,16 @@ def _select_deployed_resource(
     candidates = [
         state
         for state in resources
-        if _skaal_resource_id(state) == resource.inferred.id
+        if _skaal_resource_id(state) == resource.resource.id
         and _field(state, "type") not in {"pulumi:pulumi:Stack"}
     ]
     if not candidates:
         raise ValueError(
             f"Pulumi stack state does not contain a deployed resource tagged with "
-            f"`skaal:resource_id={resource.inferred.id}`."
+            f"`skaal:resource_id={resource.resource.id}`."
         )
 
-    preferred = _resource_type_preferences(target).get(resource.inferred.kind, ())
+    preferred = _resource_type_preferences(target).get(resource.resource.kind, ())
     for preferred_type in preferred:
         for state in candidates:
             if _field(state, "type") == preferred_type:

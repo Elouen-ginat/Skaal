@@ -36,7 +36,7 @@ def trace(
         "--env",
         "-e",
         help=(
-            "Environment name from `skaal.toml`. When omitted, falls back to "
+            "Environment name declared with `app.env(...)`. When omitted, falls back to "
             "`[tool.skaal].default_environment` / `SKAAL_DEFAULT_ENVIRONMENT`, then `local`."
         ),
     ),
@@ -57,17 +57,17 @@ def _resolve(needle: str, bound: BoundPlan) -> SourceMatch:
 
 def _render(hit: SourceMatch, bound: BoundPlan) -> None:
     """Render `hit` to the terminal."""
-    source = hit.resource.inferred.source
+    source = hit.resource.resource.source
     console = Console()
     console.print(
         f"[bold]{bound.app}[/bold] / env=[cyan]{bound.environment}[/cyan]  "
-        f"resource=[magenta]{hit.resource.inferred.id}[/magenta]"
+        f"resource=[magenta]{hit.resource.resource.id}[/magenta]"
     )
     console.print(f"matched  [dim]{hit.matched_text}[/dim]")
     console.print(f"source   [cyan]{source.file}:{source.line}[/cyan]")
     console.print(f"symbol   [green]{source.module}:{source.qualname}[/green]")
     console.print(
         "bound    "
-        f"{hit.resource.inferred.kind.value} / {hit.resource.backend} / "
+        f"{hit.resource.resource.kind.value} / {hit.resource.backend} / "
         f"{hit.resource.region or '-'}"
     )

@@ -105,7 +105,7 @@ def plan_artefacts(
     for resource in target_resources:
         artefact_id = _artifact_slug_for(resource)
         artefact_members.setdefault(artefact_id, []).append(resource)
-        bindings[resource.inferred.id] = artefact_id
+        bindings[resource.resource.id] = artefact_id
 
     artefacts = tuple(
         Artefact(
@@ -123,7 +123,7 @@ def plan_artefacts(
             ),
             base_image=base_image,
             build_context=resolved_out / artefact_id,
-            bound_resources=tuple(resource.inferred.id for resource in resources_in_artefact),
+            bound_resources=tuple(resource.resource.id for resource in resources_in_artefact),
         )
         for artefact_id, resources_in_artefact in artefact_members.items()
     )
@@ -196,7 +196,7 @@ def build_artefacts(
 
     user_package_source = _resolve_user_package_dir(app_spec.top_package)
     skaal_source_root = _resolve_skaal_source_root() if dev else None
-    resources_by_id = {resource.inferred.id: resource for resource in bound.resources}
+    resources_by_id = {resource.resource.id: resource for resource in bound.resources}
 
     entries: list[ManifestResourceEntry] = []
     for artefact in artefact_plan.artefacts:
@@ -225,7 +225,7 @@ def build_artefacts(
     entries.extend(
         ManifestResourceEntry.for_resource(
             resource,
-            slug=artefact_plan.bindings[resource.inferred.id],
+            slug=artefact_plan.bindings[resource.resource.id],
         )
         for resource in _lambda_resources(bound.resources)
     )
@@ -276,9 +276,9 @@ def _build_context_for_artefact(
         user_package=app_spec.top_package,
         app_target=app_spec.reference,
         python_version=python_version,
-        resource_id=resource.inferred.id,
-        resource_kind=resource.inferred.kind,
-        resource_bare_name=resource.inferred.source.bare_name,
+        resource_id=resource.resource.id,
+        resource_kind=resource.resource.kind,
+        resource_bare_name=resource.resource.source.bare_name,
         backend=resource.backend,
         bound_fingerprint=bound.bound_fingerprint,
         app_fingerprint=bound.app_fingerprint,
@@ -414,7 +414,7 @@ def _lambda_resources(resources_in: Iterable[BoundResource]) -> Iterable[BoundRe
     for resource in resources_in:
         if resource.external:
             continue
-        if resource.inferred.kind in _LAMBDA_KINDS:
+        if resource.resource.kind in _LAMBDA_KINDS:
             yield resource
 
 
@@ -436,7 +436,7 @@ def _artifact_slug_for(resource: BoundResource) -> str:
     build and push. Other compute kinds keep a per-resource artefact because
     their handlers still need dedicated event-source wiring.
     """
-    if resource.inferred.kind is not ResourceKind.FUNCTION:
+    if resource.resource.kind is not ResourceKind.FUNCTION:
         return _slug_for(resource)
     backend_key = "".join(char if char.isalnum() else "-" for char in resource.backend.lower())
     normalized_backend = "-".join(part for part in backend_key.split("-") if part) or "function"
@@ -455,7 +455,7 @@ def _default_requirements(
     package names here would split the dependency source-of-truth.
     """
     extras = ["runtime", target.value]
-    has_asgi = any(resource.inferred.kind is ResourceKind.ASGI_SERVICE for resource in resources)
+    has_asgi = any(resource.resource.kind is ResourceKind.ASGI_SERVICE for resource in resources)
     if has_asgi:
         extras.append("fastapi")
     # GCP Cloud Run containers run `uvicorn` directly per the generated
@@ -464,7 +464,7 @@ def _default_requirements(
     # this. Schedules and jobs also need a runtime entrypoint that
     # depends on uvicorn for the local emulator parity.
     if target is Target.GCP and any(
-        resource.inferred.kind
+        resource.resource.kind
         in {ResourceKind.ASGI_SERVICE, ResourceKind.FUNCTION, ResourceKind.SCHEDULE}
         for resource in resources
     ):
@@ -514,7 +514,7 @@ def _artefact_fingerprint(
         base_image or "",
         "1" if dev else "0",
         *requirements,
-        *(resource.inferred.id for resource in resources),
+        *(resource.resource.id for resource in resources),
         *(resource.backend for resource in resources),
     ):
         digest.update(part.encode("utf-8"))

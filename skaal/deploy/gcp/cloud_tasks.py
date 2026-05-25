@@ -59,13 +59,13 @@ class CloudTasksWorkerSynth(CloudRunSynth):
     )
 
     def _timeout_s(self, ctx: SynthContext[GcpConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.timeout_s:
             return int(overrides.timeout_s)
         return ctx.config.cloud_run_job_defaults.timeout_s
 
     def _memory(self, ctx: SynthContext[GcpConfig]) -> str:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.memory_mb:
             return f"{overrides.memory_mb}Mi"
         return ctx.config.cloud_run_job_defaults.memory

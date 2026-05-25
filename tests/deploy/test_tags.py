@@ -32,7 +32,7 @@ def _make_resource(
         overrides=Overrides(),
     )
     return BoundResource(
-        inferred=inferred,
+        resource=inferred,
         backend=backend,
         pinned=False,
         external=external,
@@ -146,7 +146,7 @@ def test_skaal_tags_as_mapping_sanitizes_mount_style_values() -> None:
         ),
         overrides=Overrides(),
     )
-    resource = BoundResource(inferred=inferred, backend="apigw-lambda", pinned=False)
+    resource = BoundResource(resource=inferred, backend="apigw-lambda", pinned=False)
     env = Environment(project="test", name="prod", target=Target.AWS)
 
     tags = tags_for(resource, env, "cafebabe00000001").as_mapping()

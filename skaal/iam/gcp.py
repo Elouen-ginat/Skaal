@@ -135,7 +135,7 @@ def _resource_binding(
     ctx: SynthContext[GcpConfig],
     index: int,
 ) -> Any | None:
-    peer = ctx.peers.get(planned.inferred.id)
+    peer = ctx.peers.get(planned.resource.id)
     if peer is None:
         return None
     primary = cast(Any, peer.primary)

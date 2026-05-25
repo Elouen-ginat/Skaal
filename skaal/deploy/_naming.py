@@ -15,8 +15,8 @@ def resource_slug(resource: BoundResource) -> str:
     names require lowercase, etc.). AWS resource names are case-
     insensitive, so lowercasing is safe everywhere.
     """
-    bare = resource.inferred.source.bare_name or "resource"
-    digest = hashlib.sha256(resource.inferred.id.encode("utf-8")).hexdigest()[:8]
+    bare = resource.resource.source.bare_name or "resource"
+    digest = hashlib.sha256(resource.resource.id.encode("utf-8")).hexdigest()[:8]
     safe = "".join(c if c.isalnum() or c in {"-", "_"} else "_" for c in bare).lower()
     return f"{safe}-{digest}"
 

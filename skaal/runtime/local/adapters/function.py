@@ -21,7 +21,7 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     if bound.external:
         return
 
-    bare: str = bound.inferred.source.bare_name
+    bare: str = bound.resource.source.bare_name
     qualified: str = f"{runtime.app.name}.{bare}" if runtime.app.name else bare
 
     underlying: Any = getattr(target, "__wrapped__", target)
@@ -30,7 +30,7 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
         runtime.state.invokable_streams[qualified] = stream_handler
         return
 
-    policies: ResiliencePolicies = bound.inferred.overrides.resilience or ResiliencePolicies()
+    policies: ResiliencePolicies = bound.resource.overrides.resilience or ResiliencePolicies()
     handler: Callable[..., Awaitable[Any]] = _coerce_async(target)
     wrapped: Callable[..., Awaitable[Any]] = wrap_resilience(
         handler,

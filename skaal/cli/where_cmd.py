@@ -36,7 +36,7 @@ def where(
         "--env",
         "-e",
         help=(
-            "Environment name from `skaal.toml`. When omitted, falls back to "
+            "Environment name declared with `app.env(...)`. When omitted, falls back to "
             "`[tool.skaal].default_environment` / `SKAAL_DEFAULT_ENVIRONMENT`, then `prod`."
         ),
     ),
@@ -52,10 +52,10 @@ def where(
 def _render(hit: Location) -> None:
     """Render `hit` to the terminal."""
     console = Console()
-    source = hit.resource.inferred.source
-    app_name = source.top_package or source.module or hit.resource.inferred.id
+    source = hit.resource.resource.source
+    app_name = source.top_package or source.module or hit.resource.resource.id
     console.print(f"[bold]{app_name}[/bold] / stack=[cyan]{hit.stack_name}[/cyan]")
-    console.print(f"resource [magenta]{hit.resource.inferred.id}[/magenta]")
+    console.print(f"resource [magenta]{hit.resource.resource.id}[/magenta]")
     console.print(f"type     [green]{hit.provider_type}[/green]")
     if hit.physical_id:
         console.print(f"id       [cyan]{hit.physical_id}[/cyan]")

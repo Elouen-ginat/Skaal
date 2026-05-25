@@ -64,7 +64,7 @@ class SkaalTags(BaseModel):
         fingerprint: str,
     ) -> SkaalTags:
         """Build the tag set for one bound resource."""
-        inferred = resource.inferred
+        inferred = resource.resource
         # AWS tag values reject backslashes (regex `[\p{L}\p{Z}\p{N}_.:/=+\-@]*`),
         # so source paths captured on Windows are normalised to forward slashes.
         portable_file = inferred.source.file.replace("\\", "/")
@@ -197,8 +197,8 @@ class ManifestResourceEntry(BaseModel):
     def for_resource(cls, resource: BoundResource, *, slug: str) -> ManifestResourceEntry:
         """Build an entry from a bound resource and its rendered slug."""
         return cls(
-            id=resource.inferred.id,
-            kind=resource.inferred.kind,
+            id=resource.resource.id,
+            kind=resource.resource.kind,
             backend=resource.backend,
             slug=slug,
             external=resource.external,

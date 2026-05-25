@@ -74,7 +74,7 @@ class SynthResult:
 
     Attributes:
         resource_id: The bound resource id this synth produced (mirrors
-            ``ctx.resource.inferred.id``); the driver keys the peer table
+            ``ctx.resource.resource.id``); the driver keys the peer table
             on this value.
         primary: The principal Pulumi resource (e.g. the
             ``aws.dynamodb.Table`` for a DynamoDB synth). Compute synth
@@ -143,7 +143,7 @@ class SynthContext(Generic[ConfigT]):
             resources here when they need to.
         resource: The bound resource being synthesised.
         env: The active `Environment` (carries `region`, `target`, and
-            `backends` for externals).
+            typed per-target config for externals).
         build_dir: The directory `build_artefacts(...)` wrote to.
         resource_slug: The filesystem-safe slug used as both the per-Lambda
             artefact subdirectory and the Pulumi resource-name prefix.
@@ -155,7 +155,7 @@ class SynthContext(Generic[ConfigT]):
             memoize shared IAM bundles here so a shared
             `RuntimeIdentity` reuses one provider principal.
         config: The typed config tree for this target — overridable via
-            `Environment.backends[<target_name>].options` from `skaal.toml`.
+            the environment's typed target config.
     """
 
     bound: BoundPlan
@@ -169,8 +169,8 @@ class SynthContext(Generic[ConfigT]):
 
     @property
     def resource_id(self) -> str:
-        """Convenience accessor for ``self.resource.inferred.id``."""
-        return self.resource.inferred.id
+        """Convenience accessor for ``self.resource.resource.id``."""
+        return self.resource.resource.id
 
     @property
     def tags(self) -> dict[str, str]:

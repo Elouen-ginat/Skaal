@@ -218,7 +218,7 @@ def test_synth_stack_lambda_role_scopes_permissions_per_resource(tmp_path: Path)
     document = json.loads(policy_json)
     resources = [statement["Resource"] for statement in document["Statement"]]
     cache_resource = next(
-        resource for resource in bound.resources if "Cache" in resource.inferred.id
+        resource for resource in bound.resources if "Cache" in resource.resource.id
     )
     expected_name = f"skaal-{resource_slug(cache_resource)}"
 
@@ -311,7 +311,7 @@ def test_synth_stack_unknown_backend_raises(tmp_path: Path) -> None:
         environment="prod",
         resources=(
             BoundResource(
-                inferred=inferred,
+                resource=inferred,
                 backend="not-a-real-backend",
                 pinned=False,
             ),

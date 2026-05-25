@@ -138,7 +138,7 @@ def _synthesise_level(
             raise SkaalDeployError(
                 f"Target {env.target.value!r} has no synth registered for "
                 f"backend {resource.backend!r} (resource "
-                f"{resource.inferred.id!r}). Registered backends: "
+                f"{resource.resource.id!r}). Registered backends: "
                 f"{', '.join(sorted(target.supported_backends())) or '(none)'}."
             )
         ctx = _context_for(bound, resource, env, build_dir, peers, state, config)
@@ -150,8 +150,8 @@ def _synthesis_levels(bound: BoundPlan) -> tuple[tuple[BoundResource, ...], ...]
     if not bound.edges:
         return _fallback_levels(resources)
 
-    resources_by_id = {resource.inferred.id: resource for resource in resources}
-    all_resources_by_id = {resource.inferred.id: resource for resource in bound.resources}
+    resources_by_id = {resource.resource.id: resource for resource in resources}
+    all_resources_by_id = {resource.resource.id: resource for resource in bound.resources}
     pending = dict.fromkeys(resources_by_id, 0)
     dependents: dict[str, list[str]] = {resource_id: [] for resource_id in resources_by_id}
 
@@ -168,8 +168,8 @@ def _synthesis_levels(bound: BoundPlan) -> tuple[tuple[BoundResource, ...], ...]
             )
         if source.external or target.external:
             continue
-        pending[source.inferred.id] += 1
-        dependents[target.inferred.id].append(source.inferred.id)
+        pending[source.resource.id] += 1
+        dependents[target.resource.id].append(source.resource.id)
 
     remaining = set(resources_by_id)
     levels: list[tuple[BoundResource, ...]] = []
@@ -177,7 +177,7 @@ def _synthesis_levels(bound: BoundPlan) -> tuple[tuple[BoundResource, ...], ...]
         ready = tuple(
             resource
             for resource in resources
-            if resource.inferred.id in remaining and pending[resource.inferred.id] == 0
+            if resource.resource.id in remaining and pending[resource.resource.id] == 0
         )
         if not ready:
             cycle = ", ".join(sorted(remaining))
@@ -186,8 +186,8 @@ def _synthesis_levels(bound: BoundPlan) -> tuple[tuple[BoundResource, ...], ...]
             )
         levels.append(ready)
         for resource in ready:
-            remaining.remove(resource.inferred.id)
-            for dependent_id in dependents[resource.inferred.id]:
+            remaining.remove(resource.resource.id)
+            for dependent_id in dependents[resource.resource.id]:
                 pending[dependent_id] -= 1
 
     return tuple(levels)
@@ -196,8 +196,8 @@ def _synthesis_levels(bound: BoundPlan) -> tuple[tuple[BoundResource, ...], ...]
 def _fallback_levels(
     resources: tuple[BoundResource, ...],
 ) -> tuple[tuple[BoundResource, ...], ...]:
-    storage = tuple(resource for resource in resources if resource.inferred.kind in _STORAGE_KINDS)
-    compute = tuple(resource for resource in resources if resource.inferred.kind in _COMPUTE_KINDS)
+    storage = tuple(resource for resource in resources if resource.resource.kind in _STORAGE_KINDS)
+    compute = tuple(resource for resource in resources if resource.resource.kind in _COMPUTE_KINDS)
     return tuple(level for level in (storage, compute) if level)
 
 
@@ -266,7 +266,7 @@ def _export_stack_outputs(bound: BoundPlan, results: Mapping[str, SynthResult]) 
     key_counts: dict[str, int] = {}
 
     for resource in bound.resources:
-        result = results.get(resource.inferred.id)
+        result = results.get(resource.resource.id)
         if result is None:
             continue
         slug = _normalize_output_key(_slug_for_resource(resource))
@@ -283,7 +283,7 @@ def _export_stack_outputs(bound: BoundPlan, results: Mapping[str, SynthResult]) 
 
     if any(count == 1 for count in key_counts.values()):
         for resource in bound.resources:
-            result = results.get(resource.inferred.id)
+            result = results.get(resource.resource.id)
             if result is None:
                 continue
             for key, value in result.outputs.items():

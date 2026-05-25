@@ -164,26 +164,26 @@ def test_synthesize_stack_uses_plan_edges_for_dependency_levels(
         return await Cache.get(key) or {}
 
     bound, env = _bound_aws(app)
-    cache = next(resource for resource in bound.resources if resource.inferred.id.endswith("Cache"))
-    audit = next(resource for resource in bound.resources if resource.inferred.id.endswith("Audit"))
+    cache = next(resource for resource in bound.resources if resource.resource.id.endswith("Cache"))
+    audit = next(resource for resource in bound.resources if resource.resource.id.endswith("Audit"))
     orphan_fn = next(
         resource
         for resource in bound.resources
-        if resource.inferred.kind is ResourceKind.FUNCTION
-        and resource.inferred.id.endswith("orphan")
+        if resource.resource.kind is ResourceKind.FUNCTION
+        and resource.resource.id.endswith("orphan")
     )
     hit_fn = next(
         resource
         for resource in bound.resources
-        if resource.inferred.kind is ResourceKind.FUNCTION and resource.inferred.id.endswith("hit")
+        if resource.resource.kind is ResourceKind.FUNCTION and resource.resource.id.endswith("hit")
     )
     ordered_bound = bound.model_copy(
         update={
             "resources": (cache, orphan_fn, audit, hit_fn),
             "edges": (
                 Edge(
-                    source_id=hit_fn.inferred.id,
-                    target_id=cache.inferred.id,
+                    source_id=hit_fn.resource.id,
+                    target_id=cache.resource.id,
                     kind=EdgeKind.READS,
                 ),
             ),
@@ -197,15 +197,15 @@ def test_synthesize_stack_uses_plan_edges_for_dependency_levels(
 
     assert tuple(results) == tuple(target.calls)
     assert target.calls == [
-        cache.inferred.id,
-        orphan_fn.inferred.id,
-        audit.inferred.id,
-        hit_fn.inferred.id,
+        cache.resource.id,
+        orphan_fn.resource.id,
+        audit.resource.id,
+        hit_fn.resource.id,
     ]
-    assert target.peers_seen[hit_fn.inferred.id] == (
-        cache.inferred.id,
-        orphan_fn.inferred.id,
-        audit.inferred.id,
+    assert target.peers_seen[hit_fn.resource.id] == (
+        cache.resource.id,
+        orphan_fn.resource.id,
+        audit.resource.id,
     )
 
 
@@ -228,20 +228,20 @@ def test_synthesize_stack_rejects_dependency_cycles(
 
     bound, env = _bound_aws(app)
     functions = tuple(
-        resource for resource in bound.resources if resource.inferred.kind is ResourceKind.FUNCTION
+        resource for resource in bound.resources if resource.resource.kind is ResourceKind.FUNCTION
     )
     left_fn, right_fn = functions
     cycled_bound = bound.model_copy(
         update={
             "edges": (
                 Edge(
-                    source_id=left_fn.inferred.id,
-                    target_id=right_fn.inferred.id,
+                    source_id=left_fn.resource.id,
+                    target_id=right_fn.resource.id,
                     kind=EdgeKind.INVOKES,
                 ),
                 Edge(
-                    source_id=right_fn.inferred.id,
-                    target_id=left_fn.inferred.id,
+                    source_id=right_fn.resource.id,
+                    target_id=left_fn.resource.id,
                     kind=EdgeKind.INVOKES,
                 ),
             )

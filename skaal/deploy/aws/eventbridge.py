@@ -61,7 +61,7 @@ class EventBridgeLambdaSynth(LambdaSynth):
         pre: PreScaffold,
     ) -> tuple[Any, ...]:
         cfg = ctx.config.eventbridge
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         expression = self._schedule_expression(
             overrides.trigger, fallback=cfg.fallback_schedule_expression
         )

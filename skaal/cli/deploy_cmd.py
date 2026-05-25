@@ -63,7 +63,7 @@ def deploy(
         "--env",
         "-e",
         help=(
-            "Environment name from `skaal.toml`. When omitted, falls back to "
+            "Environment name declared with `app.env(...)`. When omitted, falls back to "
             "`[tool.skaal].default_environment` / `SKAAL_DEFAULT_ENVIRONMENT`, then `prod`."
         ),
     ),
@@ -229,7 +229,7 @@ def _write_lock_pins(bound: BoundPlan, env: Environment, *, lock_path: Path) -> 
     for resource in bound.resources:
         if resource.external:
             continue
-        key = (env.name, resource.inferred.id)
+        key = (env.name, resource.resource.id)
         if key in new_entries:
             continue
         new_entries[key] = LockEntry(

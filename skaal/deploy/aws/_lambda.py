@@ -167,13 +167,13 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
     # -- Overridable knobs ----------------------------------------------------
 
     def _timeout_s(self, ctx: SynthContext[AwsConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.timeout_s:
             return int(overrides.timeout_s)
         return ctx.config.lambda_defaults.timeout_s
 
     def _memory_mb(self, ctx: SynthContext[AwsConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         return overrides.memory_mb or ctx.config.lambda_defaults.memory_mb
 
     def _pre_scaffold(self, ctx: SynthContext[AwsConfig]) -> PreScaffold:
@@ -249,7 +249,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
     def _build_role(self, ctx: SynthContext[AwsConfig], cfg: AwsConfig):
         del cfg
         identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
-        identity_id = ctx.resource.inferred.overrides.identity or ctx.resource_id
+        identity_id = ctx.resource.resource.overrides.identity or ctx.resource_id
         identity = identities[identity_id]
         override = ctx.env.identities.get(identity.id)
         if override is not None and override.existing_arn:
@@ -259,7 +259,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         if isinstance(cached, PlannedRole):
             return cached
         resources_by_id: dict[str, BoundResource] = {
-            resource.inferred.id: resource for resource in ctx.bound.resources
+            resource.resource.id: resource for resource in ctx.bound.resources
         }
         planned_role = iam_role_for(identity, resources_by_id, ctx=ctx)
         ctx.state[cache_key] = planned_role
@@ -305,8 +305,8 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             "SKAAL_APP": ctx.bound.app,
             "SKAAL_ENV": ctx.env.name,
             "SKAAL_RESOURCE_ID": ctx.resource_id,
-            "SKAAL_RESOURCE_KIND": ctx.resource.inferred.kind.value,
-            "SKAAL_RESOURCE_BARE_NAME": ctx.resource.inferred.source.bare_name,
+            "SKAAL_RESOURCE_KIND": ctx.resource.resource.kind.value,
+            "SKAAL_RESOURCE_BARE_NAME": ctx.resource.resource.source.bare_name,
             "SKAAL_FINGERPRINT": ctx.bound.bound_fingerprint,
         }
         merged.update(
@@ -323,16 +323,16 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         ctx: SynthContext[AwsConfig],
         artifact_slug: str,
     ) -> SharedLambdaArtifact | None:
-        if ctx.resource.inferred.kind is not ResourceKind.FUNCTION:
+        if ctx.resource.resource.kind is not ResourceKind.FUNCTION:
             return None
         for resource in ctx.bound.resources:
-            if resource.inferred.id == ctx.resource_id:
+            if resource.resource.id == ctx.resource_id:
                 break
-            if resource.external or resource.inferred.kind is not ResourceKind.FUNCTION:
+            if resource.external or resource.resource.kind is not ResourceKind.FUNCTION:
                 continue
             if _artifact_slug_for(resource) != artifact_slug:
                 continue
-            result = ctx.peers.get(resource.inferred.id)
+            result = ctx.peers.get(resource.resource.id)
             if result is None:
                 continue
             repository = next(

@@ -62,7 +62,7 @@ class CloudSchedulerSynth(CloudRunSynth):
         pre: PreScaffold,
     ) -> tuple[Any, ...]:
         cfg = ctx.config.cloud_scheduler
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         schedule = self._cron_expression(overrides.trigger, fallback=cfg.fallback_schedule)
         target_uri = pulumi.Output.concat(
             scaffold.service.uri, f"/_skaal/schedule/{ctx.resource_slug}"

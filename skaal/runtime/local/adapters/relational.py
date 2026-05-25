@@ -18,13 +18,13 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     from skaal.table import wire_relational_model
 
     local_target = get_runtime_target("local")
-    if not local_target.has_backend_factory(bound.inferred.kind, bound.backend):
+    if not local_target.has_backend_factory(bound.resource.kind, bound.backend):
         raise RuntimeAdapterMissing(f"relational/{bound.backend}")
 
     backend: Any = local_target.build_backend(
         RuntimeBackendFactoryContext(
             target_name="local",
-            resource_kind=bound.inferred.kind,
+            resource_kind=bound.resource.kind,
             backend_name=bound.backend,
             target=target,
             planned_resource=bound,

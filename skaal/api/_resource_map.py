@@ -41,14 +41,14 @@ class ResourceMapEntry(BaseModel):
     @classmethod
     def for_resource(cls, resource: BoundResource) -> ResourceMapEntry:
         """Build an entry from a bound resource."""
-        source = resource.inferred.source
+        source = resource.resource.source
         return cls(
-            resource_id=resource.inferred.id,
+            resource_id=resource.resource.id,
             module=source.module,
             qualname=source.qualname,
             file=source.file,
             line=source.line,
-            kind=resource.inferred.kind,
+            kind=resource.resource.kind,
             backend=resource.backend,
             region=resource.region,
             external=resource.external,

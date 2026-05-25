@@ -49,23 +49,23 @@ class CloudRunFunctionSynth(CloudRunSynth):
     )
 
     def _timeout_s(self, ctx: SynthContext[GcpConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.timeout_s:
             return int(overrides.timeout_s)
-        if ctx.resource.inferred.kind is ResourceKind.ASGI_SERVICE:
+        if ctx.resource.resource.kind is ResourceKind.ASGI_SERVICE:
             return ctx.config.cloud_run_asgi_defaults.timeout_s
         return ctx.config.cloud_run_defaults.timeout_s
 
     def _memory(self, ctx: SynthContext[GcpConfig]) -> str:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.memory_mb:
             return f"{overrides.memory_mb}Mi"
-        if ctx.resource.inferred.kind is ResourceKind.ASGI_SERVICE:
+        if ctx.resource.resource.kind is ResourceKind.ASGI_SERVICE:
             return ctx.config.cloud_run_asgi_defaults.memory
         return ctx.config.cloud_run_defaults.memory
 
     def _max_instances(self, ctx: SynthContext[GcpConfig]) -> int:
-        if ctx.resource.inferred.kind is ResourceKind.ASGI_SERVICE:
+        if ctx.resource.resource.kind is ResourceKind.ASGI_SERVICE:
             return ctx.config.cloud_run_asgi_defaults.max_instances
         return ctx.config.cloud_run_defaults.max_instances
 

@@ -48,7 +48,7 @@ def plan(
         "--env",
         "-e",
         help=(
-            "Environment name from `skaal.toml`. When omitted, falls back to "
+            "Environment name declared with `app.env(...)`. When omitted, falls back to "
             "`[tool.skaal].default_environment` / `SKAAL_DEFAULT_ENVIRONMENT`, then `local`."
         ),
     ),

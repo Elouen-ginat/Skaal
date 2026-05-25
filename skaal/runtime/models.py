@@ -106,7 +106,7 @@ class RuntimeBindingManifest(BaseModel):
             binding
             for binding in (
                 _binding_for_resource(resource, config, connection_fn)
-                for resource in sorted(bound.resources, key=lambda item: item.inferred.id)
+                for resource in sorted(bound.resources, key=lambda item: item.resource.id)
             )
             if binding is not None
         )
@@ -135,8 +135,8 @@ def _binding_for_resource(
         return None
 
     return RuntimeResourceBinding(
-        resource_id=resource.inferred.id,
-        qualified_class=resource.inferred.id,
+        resource_id=resource.resource.id,
+        qualified_class=resource.resource.id,
         connection=connection,
     )
 
@@ -148,7 +148,7 @@ def _connection_for_aws_resource(
     slug_key = resource_slug_key(resource)
     options = _normalize_options(resource.options)
     backend = resource.backend
-    kind = resource.inferred.kind
+    kind = resource.resource.kind
 
     if kind is ResourceKind.STORE:
         if backend == "dynamodb":
@@ -226,7 +226,7 @@ def _connection_for_gcp_resource(
     slug_key = resource_slug_key(resource)
     options = _normalize_options(resource.options)
     backend = resource.backend
-    kind = resource.inferred.kind
+    kind = resource.resource.kind
 
     if kind is ResourceKind.STORE:
         if backend == "firestore":

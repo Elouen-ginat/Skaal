@@ -85,7 +85,7 @@ def _bound_fingerprint(plan: BoundPlan) -> str:
         # the binding choice itself, so it must not perturb the plan fingerprint.
         exclude={"bound_fingerprint": True, "resources": {"__all__": {"pinned"}}},
     )
-    data["resources"] = sorted(data["resources"], key=lambda r: (r["backend"], r["inferred"]["id"]))
+    data["resources"] = sorted(data["resources"], key=lambda r: (r["backend"], r["resource"]["id"]))
     data["edges"] = sorted(data["edges"], key=lambda e: (e["source_id"], e["target_id"], e["kind"]))
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()[:16]
@@ -162,7 +162,7 @@ def _build(
     external = res.overrides.external
     external_name = res.overrides.external_name
     return BoundResource(
-        inferred=res,
+        resource=res,
         backend=entry.token_class.name,
         region=region if region is not None else env.region,
         options=_enrich_options(entry.token_class.name, env, options),

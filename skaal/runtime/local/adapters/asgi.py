@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     app: Any = runtime.app
-    path: str = bound.inferred.overrides.options.get("path", "/")
+    path: str = bound.resource.overrides.options.get("path", "/")
 
     mounts: dict[str, ASGIApp] = getattr(app, "_asgi_path_mounts", {}) or {}
     asgi_app: ASGIApp | None = mounts.get(path)

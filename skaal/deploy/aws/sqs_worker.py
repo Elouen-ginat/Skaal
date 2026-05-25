@@ -60,7 +60,7 @@ class SqsWorkerSynth(LambdaSynth):
     )
 
     def _timeout_s(self, ctx: SynthContext[AwsConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.timeout_s:
             return int(overrides.timeout_s)
         return ctx.config.lambda_defaults.job_timeout_s

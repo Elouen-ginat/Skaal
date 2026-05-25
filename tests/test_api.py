@@ -141,8 +141,8 @@ def test_trace_resolves_log_line(fixture_app: tuple[str, App]) -> None:
 
     hit = api.find_source("error resource=api_fixture_pkg.app:greet", target)
 
-    assert hit.resource.inferred.id == "api_fixture_pkg.app:greet"
-    assert hit.resource.inferred.source.qualname == "greet"
+    assert hit.resource.resource.id == "api_fixture_pkg.app:greet"
+    assert hit.resource.resource.source.qualname == "greet"
 
 
 def test_trace_rejects_unknown_resource(fixture_app: tuple[str, App]) -> None:
@@ -180,7 +180,7 @@ def test_where_resolves_resource_console_url(
 
     hit = api.locate("api_fixture_pkg.app:Sessions", target)
 
-    assert hit.resource.inferred.id == "api_fixture_pkg.app:Sessions"
+    assert hit.resource.resource.id == "api_fixture_pkg.app:Sessions"
     assert hit.provider_type == "aws:dynamodb/table:Table"
     assert hit.physical_id == "skaal-sessions"
     assert "dynamodbv2" in hit.console_url

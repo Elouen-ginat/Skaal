@@ -107,7 +107,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         event_resources = self._event_source(ctx, scaffold, pre)
         outputs = (
             {"public_url": scaffold.service.uri}
-            if ctx.resource.inferred.kind is ResourceKind.ASGI_SERVICE
+            if ctx.resource.resource.kind is ResourceKind.ASGI_SERVICE
             else {}
         )
         return SynthResult(
@@ -166,9 +166,9 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         also avoids per-service invoker identities and falls back to public
         endpoints so deploys can succeed under lower-privilege project roles.
         """
-        if ctx.resource.inferred.kind is not ResourceKind.ASGI_SERVICE:
+        if ctx.resource.resource.kind is not ResourceKind.ASGI_SERVICE:
             identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
-            identity_id = ctx.resource.inferred.overrides.identity or ctx.resource_id
+            identity_id = ctx.resource.resource.overrides.identity or ctx.resource_id
             override = ctx.env.identities.get(identity_id)
             if identity_id in identities and (
                 ctx.config.iam.provision_service_account
@@ -177,7 +177,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
                 return ()
         if (
             cfg.iam.provision_service_account
-            and ctx.resource.inferred.kind is not ResourceKind.ASGI_SERVICE
+            and ctx.resource.resource.kind is not ResourceKind.ASGI_SERVICE
         ):
             return ()
         binding = gcp.cloudrunv2.ServiceIamMember(
@@ -192,14 +192,14 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
     # -- Overridable knobs ----------------------------------------------------
 
     def _timeout_s(self, ctx: SynthContext[GcpConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.timeout_s:
             return int(overrides.timeout_s)
         return ctx.config.cloud_run_defaults.timeout_s
 
     def _memory(self, ctx: SynthContext[GcpConfig]) -> str:
         # `memory_mb` overrides are honoured by converting to Mi.
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.memory_mb:
             return f"{overrides.memory_mb}Mi"
         return ctx.config.cloud_run_defaults.memory
@@ -297,7 +297,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
     ):
         del cfg
         identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
-        identity_id = ctx.resource.inferred.overrides.identity or ctx.resource_id
+        identity_id = ctx.resource.resource.overrides.identity or ctx.resource_id
         identity = identities[identity_id]
         override = ctx.env.identities.get(identity.id)
         if override is not None and override.existing_sa:
@@ -306,7 +306,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         cached = ctx.state.get(cache_key)
         if isinstance(cached, PlannedServiceAccount):
             return cached
-        resources_by_id = {resource.inferred.id: resource for resource in ctx.bound.resources}
+        resources_by_id = {resource.resource.id: resource for resource in ctx.bound.resources}
         planned_service_account = service_account_for(identity, resources_by_id, ctx=ctx)
         ctx.state[cache_key] = planned_service_account
         return planned_service_account
@@ -362,7 +362,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         for resource in bound.resources:
             if resource.external:
                 continue
-            if resource.inferred.kind in _STORAGE_KINDS and resource.backend in roles:
+            if resource.resource.kind in _STORAGE_KINDS and resource.backend in roles:
                 seen.add(resource.backend)
         return tuple(sorted(seen))
 
@@ -375,8 +375,8 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
             "SKAAL_APP": ctx.bound.app,
             "SKAAL_ENV": ctx.env.name,
             "SKAAL_RESOURCE_ID": ctx.resource_id,
-            "SKAAL_RESOURCE_KIND": ctx.resource.inferred.kind.value,
-            "SKAAL_RESOURCE_BARE_NAME": ctx.resource.inferred.source.bare_name,
+            "SKAAL_RESOURCE_KIND": ctx.resource.resource.kind.value,
+            "SKAAL_RESOURCE_BARE_NAME": ctx.resource.resource.source.bare_name,
             "SKAAL_FINGERPRINT": ctx.bound.bound_fingerprint,
             # ``PORT`` is reserved by Cloud Run — the platform injects it
             # automatically and rejects user-set values. Container code
@@ -396,16 +396,16 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
         ctx: SynthContext[GcpConfig],
         artifact_slug: str,
     ) -> SharedCloudRunArtifact | None:
-        if ctx.resource.inferred.kind is not ResourceKind.FUNCTION:
+        if ctx.resource.resource.kind is not ResourceKind.FUNCTION:
             return None
         for resource in ctx.bound.resources:
-            if resource.inferred.id == ctx.resource_id:
+            if resource.resource.id == ctx.resource_id:
                 break
-            if resource.external or resource.inferred.kind is not ResourceKind.FUNCTION:
+            if resource.external or resource.resource.kind is not ResourceKind.FUNCTION:
                 continue
             if _artifact_slug_for(resource) != artifact_slug:
                 continue
-            result = ctx.peers.get(resource.inferred.id)
+            result = ctx.peers.get(resource.resource.id)
             if result is None:
                 continue
             repository = next(

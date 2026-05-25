@@ -33,7 +33,7 @@ def _resource(
 
 
 def _planned(resource: Resource, *, backend: str = "lambda") -> BoundResource:
-    return BoundResource(inferred=resource, backend=backend, pinned=False)
+    return BoundResource(resource=resource, backend=backend, pinned=False)
 
 
 def _plan(*planned: BoundResource) -> BoundPlan:

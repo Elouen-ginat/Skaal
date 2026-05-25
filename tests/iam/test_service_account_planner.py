@@ -66,7 +66,7 @@ def _planned(
         source=SourceLocation(module="app.main", qualname=qualname, file="x", line=1),
         overrides=Overrides(permissions=PermissionSet(permissions=permissions)),
     )
-    return BoundResource(inferred=resource, backend=backend, pinned=False)
+    return BoundResource(resource=resource, backend=backend, pinned=False)
 
 
 def _context(
@@ -106,25 +106,25 @@ def test_service_account_for_emits_project_and_bucket_bindings() -> None:
         qualname="handler",
         kind=ResourceKind.FUNCTION,
         backend="cloud-run",
-        permissions=(Permission(verb=PermissionVerb.READ, target=photos.inferred.id),),
+        permissions=(Permission(verb=PermissionVerb.READ, target=photos.resource.id),),
     )
     plan = BoundPlan(app="svc", environment="prod", resources=(photos, handler))
     bucket = gcp.storage.Bucket("photos-bucket", location="US")
     identity = RuntimeIdentity(
-        id=handler.inferred.id,
-        permissions=handler.inferred.overrides.permissions,
-        bound_to=(handler.inferred.id,),
+        id=handler.resource.id,
+        permissions=handler.resource.overrides.permissions,
+        bound_to=(handler.resource.id,),
     )
 
     planned = service_account_for(
         identity,
-        {resource.inferred.id: resource for resource in plan.resources},
+        {resource.resource.id: resource for resource in plan.resources},
         ctx=_context(
             plan,
             handler,
             peers={
-                photos.inferred.id: SynthResult(
-                    resource_id=photos.inferred.id,
+                photos.resource.id: SynthResult(
+                    resource_id=photos.resource.id,
                     primary=bucket,
                 )
             },
@@ -142,14 +142,14 @@ def test_service_account_for_existing_sa_skips_account_creation() -> None:
     handler = _planned(qualname="handler", kind=ResourceKind.FUNCTION, backend="cloud-run")
     plan = BoundPlan(app="svc", environment="prod", resources=(handler,))
     identity = RuntimeIdentity(
-        id=handler.inferred.id,
-        bound_to=(handler.inferred.id,),
+        id=handler.resource.id,
+        bound_to=(handler.resource.id,),
         existing_principal="corp-sa@test-project.iam.gserviceaccount.com",
     )
 
     planned = service_account_for(
         identity,
-        {handler.inferred.id: handler},
+        {handler.resource.id: handler},
         ctx=_context(plan, handler),
     )
 

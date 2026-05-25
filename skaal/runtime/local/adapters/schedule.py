@@ -32,7 +32,7 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
 
         sched: AsyncIOScheduler = AsyncIOScheduler()
         for resource, fn in runtime.state.schedules:
-            overrides = resource.inferred.overrides
+            overrides = resource.resource.overrides
             trigger = overrides.trigger
             timezone: str = overrides.schedule_timezone or "UTC"
             aps_trigger: Any
@@ -44,7 +44,7 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
                 )
             else:
                 continue
-            cast(Any, sched).add_job(fn, trigger=aps_trigger, id=resource.inferred.id)
+            cast(Any, sched).add_job(fn, trigger=aps_trigger, id=resource.resource.id)
         sched.start()
         runtime.state.scheduler = sched
 

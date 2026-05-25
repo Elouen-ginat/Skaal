@@ -373,7 +373,7 @@ class BoundResource(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    inferred: Resource
+    resource: Resource
     backend: str
     region: str | None = None
     options: dict[str, str] = {}
