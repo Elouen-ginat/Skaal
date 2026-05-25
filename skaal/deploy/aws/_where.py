@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import quote
 
 from skaal.deploy._protocol import ConsoleUrlResolver
+from skaal.resources import ResourceKind
 
 StackMapping = Mapping[str, Any]
 
@@ -153,6 +154,22 @@ AWS_CONSOLE_URLS: dict[str, ConsoleUrlResolver] = {
     AWS_SECRETSMANAGER_SECRET: secret_console_url,
 }
 
+AWS_RESOURCE_TYPE_PREFERENCES: dict[ResourceKind, tuple[str, ...]] = {
+    ResourceKind.STORE: (AWS_DYNAMODB_TABLE,),
+    ResourceKind.BLOB: (AWS_S3_BUCKET,),
+    ResourceKind.RELATIONAL: (
+        AWS_RDS_INSTANCE,
+        AWS_RDS_CLUSTER,
+        AWS_RDS_CLUSTER_INSTANCE,
+    ),
+    ResourceKind.SECRET: (AWS_SECRETSMANAGER_SECRET,),
+    ResourceKind.CHANNEL: (AWS_SQS_QUEUE,),
+    ResourceKind.FUNCTION: (AWS_LAMBDA_FUNCTION,),
+    ResourceKind.ASGI_SERVICE: (AWS_APIGW_API, AWS_LAMBDA_FUNCTION),
+    ResourceKind.SCHEDULE: (AWS_EVENTBRIDGE_RULE, AWS_LAMBDA_FUNCTION),
+    ResourceKind.JOB: (AWS_SQS_QUEUE, AWS_LAMBDA_FUNCTION),
+}
+
 
 __all__ = [
     "AWS_APIGW_API",
@@ -164,6 +181,7 @@ __all__ = [
     "AWS_RDS_CLUSTER",
     "AWS_RDS_CLUSTER_INSTANCE",
     "AWS_RDS_INSTANCE",
+    "AWS_RESOURCE_TYPE_PREFERENCES",
     "AWS_S3_BUCKET",
     "AWS_SECRETSMANAGER_SECRET",
     "AWS_SQS_QUEUE",

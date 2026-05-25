@@ -15,9 +15,11 @@ from rich.table import Table
 
 from skaal.api import PlanDiff, diff_plan, render_plan_diff_markdown
 from skaal.binding import LockFile
-from skaal.cli._errors import cli_error_boundary
-from skaal.cli._load import load_app, load_plan, resolve_lock_path
-from skaal.cli._params import Argument, Option
+
+from ._errors import cli_error_boundary
+from ._load import load_app, load_plan, resolve_lock_path
+from ._params import Argument, Option
+from ._permissions import permission_warnings_by_resource
 
 
 class PlanOutputFormat(StrEnum):
@@ -59,16 +61,17 @@ def plan(
     ),
 ) -> None:
     skaal_app = load_app(target)
+    warning_map = permission_warnings_by_resource(skaal_app)
     loaded_plan = load_plan(skaal_app, env_name, fallback_env="local")
     lock = LockFile.load(resolve_lock_path())
     diff = diff_plan(loaded_plan.bound, lock)
     if output_format is PlanOutputFormat.GITHUB_MARKDOWN:
-        typer.echo(render_plan_diff_markdown(diff))
+        typer.echo(_render_markdown(diff, warning_map))
         return
-    _render(diff)
+    _render(diff, warning_map=warning_map)
 
 
-def _render(diff: PlanDiff) -> None:
+def _render(diff: PlanDiff, *, warning_map: dict[str, tuple[str, ...]]) -> None:
     console = Console()
     console.print(
         f"[bold]{diff.bound.app}[/bold] / env=[cyan]{diff.bound.environment}[/cyan]  "
@@ -80,6 +83,8 @@ def _render(diff: PlanDiff) -> None:
     if not diff.bound.resources:
         console.print("[dim]No resources discovered.[/dim]")
         return
+
+    _render_permission_warnings(console, warning_map)
 
     if not diff.changes:
         console.print("[green]No changes.[/green] `skaal.lock` already matches this plan.")
@@ -104,3 +109,29 @@ def _render(diff: PlanDiff) -> None:
         )
 
     console.print(table)
+
+
+def _render_markdown(diff: PlanDiff, warning_map: dict[str, tuple[str, ...]]) -> str:
+    output = render_plan_diff_markdown(diff)
+    if not warning_map:
+        return output
+    lines = [output.rstrip(), "", "## Permissions", ""]
+    lines.extend(
+        f"- `{resource_id}`: {message}"
+        for resource_id, messages in warning_map.items()
+        for message in messages
+    )
+    return "\n".join(lines) + "\n"
+
+
+def _render_permission_warnings(
+    console: Console,
+    warning_map: dict[str, tuple[str, ...]],
+) -> None:
+    if not warning_map:
+        return
+    console.print("permissions")
+    for resource_id, messages in warning_map.items():
+        console.print(f"resource [magenta]{resource_id}[/magenta]")
+        for message in messages:
+            console.print(f"warning  [yellow]{message}[/yellow]")

@@ -37,6 +37,32 @@ def _make_fixture_app_source(app_name: str = "plan-fixture") -> str:
     )
 
 
+def _make_warning_fixture_app_source() -> str:
+    return textwrap.dedent(
+        """
+        from typing import Any
+
+        from skaal import App, Store
+
+
+        app = App("plan-warning-fixture")
+
+
+        @app.storage()
+        class Sessions(Store[dict[str, Any]]):
+            pass
+
+
+        @app.expose()
+        async def login() -> None:
+            await Sessions.native()  # type: ignore[misc]
+
+
+        app.env("local", target="local")
+        """
+    )
+
+
 @pytest.fixture
 def fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     pkg_dir = tmp_path / "plan_fixture_pkg"
@@ -48,6 +74,19 @@ def fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     sys.modules.pop("plan_fixture_pkg", None)
     sys.modules.pop("plan_fixture_pkg.app", None)
     return "plan_fixture_pkg.app:app"
+
+
+@pytest.fixture
+def warning_fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    pkg_dir = tmp_path / "plan_warning_fixture_pkg"
+    pkg_dir.mkdir()
+    (pkg_dir / "__init__.py").write_text("")
+    (pkg_dir / "app.py").write_text(_make_warning_fixture_app_source())
+    monkeypatch.syspath_prepend(str(tmp_path))  # pyright: ignore[reportUnknownMemberType]
+    monkeypatch.chdir(tmp_path)
+    sys.modules.pop("plan_warning_fixture_pkg", None)
+    sys.modules.pop("plan_warning_fixture_pkg.app", None)
+    return "plan_warning_fixture_pkg.app:app"
 
 
 def test_plan_renders_bound_plan_table(fixture_app: str) -> None:
@@ -138,6 +177,26 @@ def test_plan_renders_github_markdown(fixture_app: str) -> None:
     assert "| Action | Resource | Kind | Backend | Region | Details |" in result.output
     assert "`plan_fixture_pkg.app:Sessions`" in result.output
     assert "- env: `local`" in result.output
+
+
+def test_plan_renders_permission_inference_warnings(warning_fixture_app: str) -> None:
+    result = runner.invoke(app, ["plan", warning_fixture_app])
+
+    assert result.exit_code == 0, result.output
+    assert "permissions" in result.output
+    assert "native client calls" in result.output
+    assert "plan_warning_fixture_pkg.app:login" in result.output
+
+
+def test_plan_renders_permission_inference_warnings_in_markdown(
+    warning_fixture_app: str,
+) -> None:
+    result = runner.invoke(app, ["plan", warning_fixture_app, "--format", "github-markdown"])
+
+    assert result.exit_code == 0, result.output
+    assert "## Permissions" in result.output
+    assert "`plan_warning_fixture_pkg.app:login`" in result.output
+    assert "native client calls" in result.output
 
 
 def test_plan_uses_pyproject_app_and_default_environment(

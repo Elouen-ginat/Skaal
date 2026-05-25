@@ -7,6 +7,7 @@ provider resource types without patching Skaal itself.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from threading import Lock
@@ -257,7 +258,8 @@ def _console_url_resolvers(target: Target) -> dict[str, ConsoleUrlResolver]:
     resolvers.update(_builtin_console_url_resolvers(target))
     target_impl = _get_deploy_target_safely(target)
     if target_impl is not None:
-        resolvers.update(target_impl.where_console_url_resolvers())
+        with contextlib.suppress(ImportError):
+            resolvers.update(target_impl.where_console_url_resolvers())
     with _WHERE_LOCK:
         resolvers.update(_CONSOLE_URLS.get(target, {}))
     return resolvers
@@ -265,10 +267,19 @@ def _console_url_resolvers(target: Target) -> dict[str, ConsoleUrlResolver]:
 
 def _resource_type_preferences(target: Target) -> dict[ResourceKind, tuple[str, ...]]:
     _ensure_plugins_loaded()
-    preferences: dict[ResourceKind, tuple[str, ...]] = {}
+    preferences = _builtin_resource_type_preferences(target)
     target_impl = _get_deploy_target_safely(target)
+    target_preferences: Mapping[ResourceKind, tuple[str, ...]] = {}
     if target_impl is not None:
-        preferences.update(target_impl.where_resource_type_preferences())
+        with contextlib.suppress(ImportError):
+            target_preferences = cast(
+                Mapping[ResourceKind, tuple[str, ...]],
+                target_impl.where_resource_type_preferences(),
+            )
+    for kind, target_preference in target_preferences.items():
+        current = preferences.get(kind, ())
+        merged = [*target_preference, *current]
+        preferences[kind] = tuple(dict.fromkeys(merged))
     with _WHERE_LOCK:
         for kind, overlay in _RESOURCE_TYPE_PREFERENCES.get(target, {}).items():
             current = preferences.get(kind, ())
@@ -304,12 +315,35 @@ def _builtin_console_url_resolvers(target: Target) -> dict[str, ConsoleUrlResolv
     not depend on optional deployment dependencies.
     """
     if target is not Target.AWS:
-        return {}
+        if target is not Target.GCP:
+            return {}
+        try:
+            from skaal.deploy.gcp._where import GCP_CONSOLE_URLS
+        except ImportError:
+            return {}
+        return dict(GCP_CONSOLE_URLS)
     try:
         from skaal.deploy.aws._where import AWS_CONSOLE_URLS
     except ImportError:
         return {}
     return dict(AWS_CONSOLE_URLS)
+
+
+def _builtin_resource_type_preferences(target: Target) -> dict[ResourceKind, tuple[str, ...]]:
+    """Return built-in `where` type preferences without importing optional synths."""
+    if target is Target.AWS:
+        try:
+            from skaal.deploy.aws._where import AWS_RESOURCE_TYPE_PREFERENCES
+        except ImportError:
+            return {}
+        return dict(AWS_RESOURCE_TYPE_PREFERENCES)
+    if target is Target.GCP:
+        try:
+            from skaal.deploy.gcp._where import GCP_RESOURCE_TYPE_PREFERENCES
+        except ImportError:
+            return {}
+        return dict(GCP_RESOURCE_TYPE_PREFERENCES)
+    return {}
 
 
 def _ensure_plugins_loaded() -> None:

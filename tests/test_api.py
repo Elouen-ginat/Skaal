@@ -15,7 +15,7 @@ from skaal.api import _where
 from skaal.app import App
 from skaal.cli._load import AppSpec
 from skaal.plugins import Plugin, PluginRegistry
-from skaal.resources import ResourceKind, Target
+from skaal.resources import Environment, ResourceKind, Target
 
 _FIXTURE = textwrap.dedent(
     """
@@ -230,6 +230,95 @@ def test_where_builtin_target_metadata_survives_reset(
 
     assert hit.provider_type == "aws:dynamodb/table:Table"
     assert hit.console_url.endswith("#table?name=built-in-store")
+
+
+class _RaisingWhereTarget:
+    def where_console_url_resolvers(self) -> dict[str, object]:
+        raise ImportError("optional provider SDK missing")
+
+    def where_resource_type_preferences(self) -> dict[ResourceKind, tuple[str, ...]]:
+        raise ImportError("optional provider SDK missing")
+
+
+def test_where_falls_back_to_builtin_aws_metadata_when_target_imports_fail(
+    fixture_app: tuple[str, App], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, _ = fixture_app
+    fake_state = {
+        "resources": [
+            {
+                "type": "aws:dynamodb/table:Table",
+                "outputs": {
+                    "name": "fallback-store",
+                    "id": "fallback-store",
+                    "tags": {
+                        "skaal:resource_id": "api_fixture_pkg.app:Sessions",
+                    },
+                },
+            }
+        ]
+    }
+
+    monkeypatch.setattr(_where, "_get_deploy_target_safely", lambda target: _RaisingWhereTarget())
+    monkeypatch.setattr(
+        _where,
+        "_load_stack_deployment",
+        lambda bound, env, stack_name: fake_state,
+    )
+
+    hit = api.locate("api_fixture_pkg.app:Sessions", target)
+
+    assert hit.provider_type == "aws:dynamodb/table:Table"
+    assert hit.console_url.endswith("#table?name=fallback-store")
+
+
+def test_where_builtin_resource_preferences_survive_target_import_failures() -> None:
+    assert _where._resource_type_preferences(Target.AWS)[ResourceKind.ASGI_SERVICE] == (
+        "aws:apigatewayv2/api:Api",
+        "aws:lambda/function:Function",
+    )
+    assert _where._resource_type_preferences(Target.GCP)[ResourceKind.JOB] == (
+        "gcp:cloudtasks/queue:Queue",
+        "gcp:cloudrunv2/service:Service",
+    )
+
+
+def test_where_falls_back_to_builtin_gcp_metadata_when_target_imports_fail(
+    fixture_app: tuple[str, App], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, _ = fixture_app
+    fake_state = {
+        "resources": [
+            {
+                "type": "gcp:storage/bucket:Bucket",
+                "outputs": {
+                    "name": "fallback-bucket",
+                    "project": "skaal-gcp",
+                    "tags": {
+                        "skaal:resource_id": "api_fixture_pkg.app:Sessions",
+                    },
+                },
+            }
+        ]
+    }
+
+    monkeypatch.setattr(_where, "_get_deploy_target_safely", lambda target: _RaisingWhereTarget())
+    monkeypatch.setattr(
+        _where,
+        "_load_stack_deployment",
+        lambda bound, env, stack_name: fake_state,
+    )
+
+    hit = _where.resolve_where(
+        "api_fixture_pkg.app:Sessions",
+        api.plan(target).bound,
+        Environment(project="skaal-gcp", name="prod", target=Target.GCP, region="us-central1"),
+    )
+
+    assert hit.provider_type == "gcp:storage/bucket:Bucket"
+    assert hit.console_url == (
+        "https://console.cloud.google.com/storage/browser/fallback-bucket?project=skaal-gcp"
+    )
 
 
 class _WherePlugin(Plugin):

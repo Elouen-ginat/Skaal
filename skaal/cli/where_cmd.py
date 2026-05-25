@@ -7,9 +7,11 @@ from rich.console import Console
 
 from skaal.api import Location
 from skaal.api import locate as api_where
-from skaal.cli._errors import cli_error_boundary
-from skaal.cli._load import resolve_app_target, resolve_env_name
-from skaal.cli._params import Argument, Option
+
+from ._errors import cli_error_boundary
+from ._load import load_app, resolve_app_target, resolve_env_name
+from ._params import Argument, Option
+from ._permissions import permission_warnings_for_resource
 
 app = typer.Typer(
     help="Resolve a deployed resource id to its cloud-console URL.",
@@ -41,15 +43,17 @@ def where(
         ),
     ),
 ) -> None:
+    resolved_target = resolve_app_target(target)
+    resolved_env_name = resolve_env_name(env_name, fallback="prod")
     hit = api_where(
         resource_id,
-        resolve_app_target(target),
-        env_name=resolve_env_name(env_name, fallback="prod"),
+        resolved_target,
+        env_name=resolved_env_name,
     )
-    _render(hit)
+    _render(hit, warnings=permission_warnings_for_resource(load_app(resolved_target), resource_id))
 
 
-def _render(hit: Location) -> None:
+def _render(hit: Location, *, warnings: tuple[str, ...] = ()) -> None:
     """Render `hit` to the terminal."""
     console = Console()
     source = hit.resource.resource.source
@@ -60,6 +64,10 @@ def _render(hit: Location) -> None:
     if hit.physical_id:
         console.print(f"id       [cyan]{hit.physical_id}[/cyan]")
     console.print(f"url      [link={hit.console_url}]{hit.console_url}[/link]")
+    if warnings:
+        console.print("permissions")
+        for message in warnings:
+            console.print(f"warning  [yellow]{message}[/yellow]")
 
 
 __all__ = ["app"]
