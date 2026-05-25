@@ -143,3 +143,7 @@ async def find_member(email: str) -> dict[str, Any]:
     page = await TeamMembers.query_index("by_email", email, limit=1)
     member = page.items[0] if page.items else None
     return {"member": member.model_dump() if member is not None else None}
+
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="team-directory", region="us-east-1")

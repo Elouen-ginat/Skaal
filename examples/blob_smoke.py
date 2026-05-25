@@ -40,3 +40,7 @@ async def list_uploads(prefix: str = "uploads/") -> dict[str, Any]:
         "has_more": page.has_more,
         "next_cursor": page.next_cursor,
     }
+
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="blob-smoke", region="us-east-1")

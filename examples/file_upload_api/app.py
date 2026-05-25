@@ -138,3 +138,7 @@ async def delete_file(path: str) -> dict[str, object]:
 
 
 app.mount("/", api)
+
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="file-upload-api", region="us-east-1")

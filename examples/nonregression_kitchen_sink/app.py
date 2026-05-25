@@ -220,3 +220,7 @@ async def http_healthz() -> dict[str, str]:
 
 
 app.mount("/", api)
+
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="kitchen-sink", region="us-east-1")

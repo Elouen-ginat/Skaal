@@ -41,3 +41,7 @@ async def chat(prompt: str) -> StreamingResponse:
 
 
 app.mount("/", api)
+
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="fastapi-streaming", region="us-east-1")

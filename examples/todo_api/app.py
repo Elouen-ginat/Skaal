@@ -250,3 +250,7 @@ async def http_list_comments(todo_id: str) -> dict[str, Any]:
 
 
 app.mount("/", api)
+
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="todos", region="us-east-1")
