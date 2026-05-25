@@ -651,8 +651,14 @@ def _managed_stack(
                 f"[nonregression] deploying {example} to {target} (env={env_name})",
                 flush=True,
             )
+            # `--dev` ships the local checkout inside the artefact image
+            # instead of pulling the published `ghcr.io/elouen-ginat/skaal/...`
+            # base image. The published runtime image registry is gated to
+            # the Phase 13 §7.1 follow-up that publishes images per alpha; on
+            # the current alpha (`0.4.0a0`, no published image yet) the
+            # non-dev path would 403 on the `FROM` line.
             deploy = _run(
-                ["skaal", "deploy", "--yes", "--env", env_name, app_spec],
+                ["skaal", "deploy", "--yes", "--dev", "--env", env_name, app_spec],
                 cwd=project_dir,
                 check=True,
                 timeout=deploy_budget_seconds,
