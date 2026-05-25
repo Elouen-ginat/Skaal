@@ -25,10 +25,9 @@ magic constants left in the synth code itself.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict
 
 from skaal.deploy._protocol import TargetConfig
 
@@ -38,19 +37,14 @@ _LAMBDA_TRUST_POLICY = (
 )
 
 
-_DEFAULT_POLICIES: Mapping[str, str] = {
-    "dynamodb": "arn:aws:iam::aws:policy/AmazonDynamoDBFullAccess",
-    "s3": "arn:aws:iam::aws:policy/AmazonS3FullAccess",
-    "postgres": "arn:aws:iam::aws:policy/AmazonRDSDataFullAccess",
-    "redis": "arn:aws:iam::aws:policy/AmazonElastiCacheFullAccess",
-    "redis-channel": "arn:aws:iam::aws:policy/AmazonElastiCacheFullAccess",
-    "sqs": "arn:aws:iam::aws:policy/AmazonSQSFullAccess",
-    "aws-secrets-manager": "arn:aws:iam::aws:policy/SecretsManagerReadWrite",
-}
-
-
 class IamConfig(TargetConfig):
-    """IAM scaffold knobs for Lambda-shaped resources."""
+    """IAM scaffold knobs for Lambda-shaped resources.
+
+    Per-resource grants are derived from inferred permissions by
+    `skaal.iam.iam_role_for`; this config only holds the trust policy
+    and the CloudWatch-logs managed-policy ARN used when Skaal creates
+    a fresh execution role.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -58,7 +52,6 @@ class IamConfig(TargetConfig):
     basic_execution_role_arn: str = (
         "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
     )
-    policies: Mapping[str, str] = Field(default_factory=lambda: dict(_DEFAULT_POLICIES))
 
 
 class EcrConfig(TargetConfig):

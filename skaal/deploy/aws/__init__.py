@@ -12,8 +12,8 @@ inherit from `LambdaSynth` so they reuse the ECR + image + IAM + log
 group + function scaffold; storage backends inherit directly from
 `SynthModule[AwsConfig]`.
 
-No backend-name → function dict literal is edited; no IAM-policy table
-is edited (override `AwsEnvConfig.iam.policies` in `app.env(...)`); no
+No backend-name → function dict literal is edited; per-resource IAM
+grants are derived from inferred permissions (see `skaal.iam`); no
 config-defaults are edited (override `AwsEnvConfig.<section>` in Python).
 """
 

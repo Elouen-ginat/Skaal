@@ -142,7 +142,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             repository = shared_artifact.repository
             image = shared_artifact.image
             shared = True
-        planned_role = self._build_role(ctx, cfg)
+        planned_role = self._build_role(ctx)
         log_group = (
             self._build_log_group(ctx, cfg) if cfg.lambda_defaults.manage_log_group else None
         )
@@ -246,8 +246,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             ),
         )
 
-    def _build_role(self, ctx: SynthContext[AwsConfig], cfg: AwsConfig):
-        del cfg
+    def _build_role(self, ctx: SynthContext[AwsConfig]):
         identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
         identity_id = ctx.resource.resource.overrides.identity or ctx.resource_id
         identity = identities[identity_id]

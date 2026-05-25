@@ -135,7 +135,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
             repository = shared_artifact.repository
             image = shared_artifact.image
             shared = True
-        planned_service_account = self._build_service_account(ctx, cfg)
+        planned_service_account = self._build_service_account(ctx)
         service = self._build_service(
             ctx,
             cfg,
@@ -290,12 +290,7 @@ class CloudRunSynth(SynthModule[GcpConfig], ABC):
             ),
         )
 
-    def _build_service_account(
-        self,
-        ctx: SynthContext[GcpConfig],
-        cfg: GcpConfig,
-    ):
-        del cfg
+    def _build_service_account(self, ctx: SynthContext[GcpConfig]):
         identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
         identity_id = ctx.resource.resource.overrides.identity or ctx.resource_id
         identity = identities[identity_id]

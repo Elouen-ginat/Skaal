@@ -147,3 +147,51 @@ def test_iam_role_for_existing_arn_skips_role_creation() -> None:
     assert planned.role_arn == "arn:aws:iam::123456789012:role/corp-login"
     assert planned.role_name == "corp-login"
     assert planned.policy is None
+
+
+def test_iam_role_for_existing_arn_still_emits_inline_policy() -> None:
+    sessions = _planned(qualname="Sessions", kind=ResourceKind.STORE, backend="dynamodb")
+    login = _planned(
+        qualname="login",
+        kind=ResourceKind.FUNCTION,
+        backend="lambda",
+        permissions=(Permission(verb=PermissionVerb.WRITE, target=sessions.resource.id),),
+    )
+    plan = BoundPlan(app="svc", environment="prod", resources=(sessions, login))
+    identity = RuntimeIdentity(
+        id=login.resource.id,
+        permissions=login.resource.overrides.permissions,
+        bound_to=(login.resource.id,),
+        existing_principal="arn:aws:iam::123456789012:role/corp-login",
+    )
+
+    planned = iam_role_for(
+        identity,
+        {resource.resource.id: resource for resource in plan.resources},
+        ctx=_context(plan, login),
+    )
+
+    assert planned.role is None
+    assert planned.basic_execution_attachment is None
+    assert planned.policy is not None
+    policy_json = asyncio.get_event_loop().run_until_complete(planned.policy.policy.future())
+    document = json.loads(policy_json)
+    [statement] = document["Statement"]
+    assert all("FullAccess" not in action for action in statement["Action"])
+
+
+def test_iam_config_has_no_legacy_policies_field() -> None:
+    """ADR 043 Phase 11: managed-policy table is deleted, not migrated."""
+    from skaal.deploy.aws._config import IamConfig
+
+    assert "policies" not in IamConfig.model_fields
+
+
+def test_aws_iam_action_tables_never_widen_to_full_access() -> None:
+    """No statement template anywhere encodes a `*FullAccess` managed policy."""
+    from skaal.iam.actions import AWS_IAM_ACTIONS
+
+    for verbs in AWS_IAM_ACTIONS.values():
+        for action in verbs.values():
+            for entry in action.actions:
+                assert "FullAccess" not in entry
