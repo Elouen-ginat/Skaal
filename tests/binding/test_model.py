@@ -18,6 +18,7 @@ from skaal.resources import (
     ResourceKind,
     SourceLocation,
     Target,
+    secret,
 )
 
 
@@ -53,6 +54,15 @@ def test_environment_rejects_extra_keys() -> None:
 def test_resource_override_round_trips() -> None:
     override = EnvOverride(backend="redis", region="us-east-1")
     assert EnvOverride.model_validate_json(override.model_dump_json()) == override
+
+
+def test_resource_override_accepts_deferred_secret_option() -> None:
+    override = EnvOverride(
+        backend="redis",
+        options={"url": secret("env", "REDIS_URL")},
+    )
+
+    assert override.options["url"] == secret("env", "REDIS_URL")
 
 
 def test_lock_entry_carries_pin_metadata() -> None:

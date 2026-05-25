@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from skaal.iam.identity import IdentityOverride
 from skaal.permissions.verbs import PermissionSet
+from skaal.resources.secret import SecretRef
 from skaal.schedule import Schedule
 from skaal.types.compute import ResiliencePolicies
 from skaal.types.storage import SecondaryIndex
@@ -182,7 +183,7 @@ class Resource(BaseModel):
     """A single resource discovered by walking an `App`.
 
     The ``id`` is the canonical ``<module>:<qualname>`` form used in
-    ``[env.<name>.overrides]`` blocks of ``skaal.toml`` (ADR 028 §6.5).
+    `Environment.overrides` and `skaal.lock` (ADR 028 §6.5).
     """
 
     model_config = ConfigDict(
@@ -273,13 +274,13 @@ def _default_gcp_env_config() -> GcpEnvConfig:
 
 
 class EnvOverride(BaseModel):
-    """An entry in ``[env.<name>.overrides]`` for a single un-pinned resource."""
+    """One environment-specific override for a single un-pinned resource."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     backend: str
     region: str | None = None
-    options: dict[str, str] = {}
+    options: dict[str, str | SecretRef] = {}
 
 
 class Environment(BaseModel):

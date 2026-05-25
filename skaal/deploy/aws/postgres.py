@@ -1,7 +1,7 @@
 """RDS Postgres synth class — `aws.rds.Instance` for `RELATIONAL` resources.
 
-Configuration tunables live in `AwsConfig.postgres`; override via
-``[env.<name>.backends.aws.options.postgres]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.postgres`; override them in
+the typed `aws=` config passed to `app.env(...)`.
 By default Skaal writes the generated master credentials into its own
 Secrets Manager secret; setting ``manage_master_user_password`` delegates
 that secret management back to RDS.

@@ -24,7 +24,8 @@ class App(Module):
     `App` extends `Module` with HTTP mounting via `mount()`. Storage,
     expose, topic, schedule, job, and attach methods are inherited
     from `Module`. Deployment target and region are environment concerns
-    bound through `skaal.toml` and the binding layer (ADR 028 §6.3); they
+    declared through `app.env(...)` and consumed by the binding layer
+    (ADR 028 §6.3); they
     are not declared in application code.
 
     Examples:
@@ -159,8 +160,8 @@ class App(Module):
         """Environments declared in Python via `app.env(...)` (ADR 043 §4).
 
         Lazily-initialised dict keyed by environment name. The CLI's
-        `--env <name>` flag resolves into this mapping; the legacy
-        `skaal.toml` loader is consulted only if the key is missing.
+        `--env <name>` flag resolves into this mapping; local-only flows
+        may still synthesize a minimal `local` env when no declaration exists.
         """
         if not hasattr(self, "_envs"):
             self._envs: dict[str, Environment] = {}

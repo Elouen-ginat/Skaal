@@ -10,6 +10,7 @@ from skaal.binding import plan
 from skaal.errors import (
     BackendKindMismatch,
     BackendNotAvailableForTarget,
+    DeferredEnvOptionResolutionError,
     TypePinViolation,
     UnknownBackendError,
 )
@@ -24,6 +25,7 @@ from skaal.resources import (
     ResourceKind,
     SourceLocation,
     Target,
+    secret,
 )
 
 
@@ -154,6 +156,23 @@ def test_unknown_backend_in_env_override_raises() -> None:
         overrides={res.id: EnvOverride(backend="not-a-real-backend")},
     )
     with pytest.raises(UnknownBackendError):
+        plan(_blueprint(res), env, LockFile())
+
+
+def test_deferred_secret_env_override_option_fails_fast() -> None:
+    res = _resource()
+    env = _env(
+        "local",
+        Target.LOCAL,
+        overrides={
+            res.id: EnvOverride(
+                backend="redis",
+                options={"url": secret("env", "REDIS_URL")},
+            )
+        },
+    )
+
+    with pytest.raises(DeferredEnvOptionResolutionError, match="env override options"):
         plan(_blueprint(res), env, LockFile())
 
 

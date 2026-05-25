@@ -1,7 +1,7 @@
 """Firestore synth — one `gcp.firestore.Database` per `STORE` resource.
 
-Configuration tunables live in `GcpConfig.firestore`; override via
-``[env.<name>.backends.gcp.options.firestore]`` in `skaal.toml`.
+Configuration tunables live in `GcpEnvConfig.firestore`; override them in
+the typed `gcp=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations

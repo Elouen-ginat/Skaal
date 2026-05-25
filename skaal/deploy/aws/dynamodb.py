@@ -1,7 +1,7 @@
 """DynamoDB synth class — emit one `aws.dynamodb.Table` per `STORE` resource.
 
-Configuration tunables live in `AwsConfig.dynamodb`; override via
-``[env.<name>.backends.aws.options.dynamodb]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.dynamodb`; override them in
+the typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """BigQuery synth — `gcp.bigquery.Dataset` + `gcp.bigquery.Table` per `RELATIONAL`.
 
-Configuration tunables live in `GcpConfig.bigquery`; override via
-``[env.<name>.backends.gcp.options.bigquery]`` in `skaal.toml`.
+Configuration tunables live in `GcpEnvConfig.bigquery`; override them in
+the typed `gcp=` config passed to `app.env(...)`.
 
 BigQuery is a non-default backend for `(relational, gcp)` — `Postgres`
 (Cloud SQL) remains the default. Users opt in via type pin:

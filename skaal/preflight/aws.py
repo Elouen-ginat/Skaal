@@ -198,8 +198,8 @@ def _check_iam_create_role(
                 message=(
                     f"Deploy identity {caller_arn!r} cannot `iam:CreateRole`. Skaal needs to "
                     f"create roles for these identities: {names}. Grant `iam:CreateRole` or "
-                    "pin the identities to pre-existing roles via "
-                    "`[env.<name>.identities.<id>] existing_arn = ...` in `skaal.toml`."
+                    "pin the identities to pre-existing roles on the active "
+                    "`app.env(...)` declaration via `identities={...}`."
                 ),
             )
         )

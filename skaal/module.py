@@ -241,8 +241,8 @@ class Module:
 
         See `skaal.decorators.external` for the contract: the decorated
         class must declare a `Backend` type-pin via its second generic
-        parameter; ``name`` indexes into ``[env.<name>.backends]`` in
-        `skaal.toml` for the connection string.
+        parameter; ``name`` becomes the resource's `external_name` so
+        the bind/deploy layers can recognise it as user-supplied.
         """
         from skaal.decorators import connect as _external_dec
 

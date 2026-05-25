@@ -90,9 +90,8 @@ def synthesize_stack(bound: BoundPlan, env: Environment, build_dir: Path) -> dic
     synthesize before their sources. When the plan has no edges yet, the
     driver falls back to the historical storage-first / compute-second
     ordering so current Phase 2 plans keep working. Externals are
-    skipped: their connection details come from
-    `env.backends[external_name]` and the runtime adapter reads them at
-    warm-up.
+    skipped: they are user-supplied connections identified by
+    `external_name`, not resources Skaal provisions itself.
 
     Returns:
         Mapping of resource id → `SynthResult` for every resource that

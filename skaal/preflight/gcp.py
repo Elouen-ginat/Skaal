@@ -36,8 +36,8 @@ def preflight_gcp_target(bound: BoundPlan, env: Environment) -> None:
     project = resolve_gcp_project(env)
     if not project:
         raise SkaalDeployError(
-            "GCP deploy requires a project id. Set `[env.<name>.backends.gcp].project` "
-            "in `skaal.toml` or export `GOOGLE_CLOUD_PROJECT` / `GCP_PROJECT`."
+            "GCP deploy requires a project id. Set `project=` on the active "
+            "`app.env(...)` declaration or export `GOOGLE_CLOUD_PROJECT` / `GCP_PROJECT`."
         )
 
     client = _gcp_service_usage_client()

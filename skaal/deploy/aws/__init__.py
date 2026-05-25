@@ -13,8 +13,8 @@ group + function scaffold; storage backends inherit directly from
 `SynthModule[AwsConfig]`.
 
 No backend-name → function dict literal is edited; no IAM-policy table
-is edited (override `AwsConfig.iam.policies` via `skaal.toml`); no
-config-defaults are edited (override `AwsConfig.<section>` via TOML).
+is edited (override `AwsEnvConfig.iam.policies` in `app.env(...)`); no
+config-defaults are edited (override `AwsEnvConfig.<section>` in Python).
 """
 
 from __future__ import annotations

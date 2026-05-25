@@ -1,7 +1,7 @@
 """Plain Lambda synth class — `aws.lambda_.Function` for `FUNCTION` resources.
 
-Configuration tunables live in `AwsConfig.lambda_defaults`; override via
-``[env.<name>.backends.aws.options.lambda_defaults]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.lambda_defaults`; override
+them in the typed `aws=` config passed to `app.env(...)`.
 Per-resource overrides (``ResourceOverrides.timeout_s`` /
 ``.memory_mb``) take precedence over the env-level defaults — handled
 in `LambdaSynth._timeout_s` / `_memory_mb` on the base class.

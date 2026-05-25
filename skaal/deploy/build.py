@@ -408,8 +408,9 @@ def _lambda_resources(resources_in: Iterable[BoundResource]) -> Iterable[BoundRe
     """Yield the resources that need per-Lambda artefacts.
 
     Externals are skipped (their connections come from
-    `Environment.backends[...]` at runtime); storage / channel / secret
-    resources do not get their own Lambda image.
+    a user-supplied external connection surface, so Skaal does not build
+    artefacts for them); storage / channel / secret resources do not get
+    their own Lambda image.
     """
     for resource in resources_in:
         if resource.external:

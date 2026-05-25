@@ -32,6 +32,7 @@ from skaal.binding.registry import BackendSpec, default_entry_for, lookup
 from skaal.errors import (
     BackendKindMismatch,
     BackendNotAvailableForTarget,
+    DeferredEnvOptionResolutionError,
     TypePinViolation,
 )
 from skaal.resources import (
@@ -41,6 +42,7 @@ from skaal.resources import (
     Environment,
     LockFile,
     Resource,
+    SecretRef,
     Target,
 )
 
@@ -50,7 +52,7 @@ def plan(plan: Blueprint, env: Environment, lock: LockFile) -> BoundPlan:
 
     Args:
         plan: The deterministic, environment-independent inference output.
-        env: The active environment from `skaal.toml`.
+        env: The active environment declared in Python via `app.env(...)`.
         lock: The pin-on-first-deploy state from `skaal.lock`.
 
     Returns:
@@ -135,7 +137,7 @@ def _bind_resource(res: Resource, env: Environment, lock: LockFile) -> BoundReso
             env,
             pinned=False,
             region=env_override.region,
-            options=env_override.options,
+            options=_resolve_env_override_options(res.id, env_override.options),
         )
 
     entry = default_entry_for(res.kind, env.target)
@@ -170,6 +172,25 @@ def _build(
         external=external,
         external_name=external_name,
     )
+
+
+def _resolve_env_override_options(
+    resource_id: str,
+    options: dict[str, str | SecretRef],
+) -> dict[str, str]:
+    """Materialize the currently supported env override option shape.
+
+    `BoundResource.options` still feeds runtime surfaces that expect concrete
+    strings. `EnvOverride.options` now accepts `SecretRef` at the model layer
+    per ADR 043, but unresolved deferred values must fail fast until the
+    explicit bind-time resolution seam lands.
+    """
+    resolved: dict[str, str] = {}
+    for key, value in options.items():
+        if isinstance(value, SecretRef):
+            raise DeferredEnvOptionResolutionError(resource_id, key, value.provider.value)
+        resolved[key] = value
+    return resolved
 
 
 def _enrich_options(

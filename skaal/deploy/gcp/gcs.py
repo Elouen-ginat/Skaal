@@ -1,7 +1,7 @@
 """GCS synth — one `gcp.storage.Bucket` per `BLOB` resource.
 
-Configuration tunables live in `GcpConfig.gcs`; override via
-``[env.<name>.backends.gcp.options.gcs]`` in `skaal.toml`.
+Configuration tunables live in `GcpEnvConfig.gcs`; override them in the
+typed `gcp=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations

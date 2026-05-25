@@ -1,7 +1,7 @@
 """Pub/Sub synth — one `gcp.pubsub.Topic` per `CHANNEL` resource.
 
-Configuration tunables live in `GcpConfig.pubsub`; override via
-``[env.<name>.backends.gcp.options.pubsub]`` in `skaal.toml`.
+Configuration tunables live in `GcpEnvConfig.pubsub`; override them in
+the typed `gcp=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations

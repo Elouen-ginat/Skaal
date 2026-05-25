@@ -1,7 +1,7 @@
 """Cloud SQL Postgres synth — one `gcp.sql.DatabaseInstance` per `RELATIONAL`.
 
-Configuration tunables live in `GcpConfig.postgres`; override via
-``[env.<name>.backends.gcp.options.postgres]`` in `skaal.toml`.
+Configuration tunables live in `GcpEnvConfig.postgres`; override them in
+the typed `gcp=` config passed to `app.env(...)`.
 
 The synth emits an instance, a database, a user, and a Secret Manager
 secret carrying the generated password. The runtime adapter reads the

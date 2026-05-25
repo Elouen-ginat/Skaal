@@ -1,7 +1,7 @@
 """S3 synth class — emit one `aws.s3.BucketV2` per `BLOB` resource.
 
-Configuration tunables live in `AwsConfig.s3`; override via
-``[env.<name>.backends.aws.options.s3]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.s3`; override them in the
+typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations

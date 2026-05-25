@@ -128,6 +128,22 @@ class SecretMissingError(SkaalConfigError):
         super().__init__(message)
 
 
+class DeferredEnvOptionResolutionError(SkaalConfigError):
+    """An env override option uses `secret(...)` before bind-time support exists."""
+
+    def __init__(self, resource_id: str, option_key: str, provider: str) -> None:
+        self.resource_id = resource_id
+        self.option_key = option_key
+        self.provider = provider
+        super().__init__(
+            f"Environment override option {option_key!r} for resource {resource_id!r} "
+            f"uses deferred secret provider {provider!r}, but bind-time resolution for "
+            "env override options is not implemented yet. Resolve the value in Python "
+            "before calling app.env(...), or wire it through a runtime secret surface "
+            "instead."
+        )
+
+
 # ── Optional-extra import wrapping ────────────────────────────────────────────
 
 
@@ -211,6 +227,7 @@ def require_extra(
 
 __all__ = [
     "BuildError",
+    "DeferredEnvOptionResolutionError",
     "MissingExtraError",
     "PlanError",
     "RuntimeAdapterMissing",

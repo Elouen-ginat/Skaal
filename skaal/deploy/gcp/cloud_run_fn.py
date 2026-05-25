@@ -1,7 +1,7 @@
 """Plain Cloud Run synth — `gcp.cloudrunv2.Service` for `FUNCTION` resources.
 
-Configuration tunables live in `GcpConfig.cloud_run_defaults`; override via
-``[env.<name>.backends.gcp.options.cloud_run_defaults]`` in `skaal.toml`.
+Configuration tunables live in `GcpEnvConfig.cloud_run_defaults`; override
+them in the typed `gcp=` config passed to `app.env(...)`.
 Per-resource overrides (``ResourceOverrides.timeout_s`` / ``.memory_mb``)
 take precedence over env-level defaults — handled in
 `CloudRunSynth._timeout_s` / `_memory` on the base class.

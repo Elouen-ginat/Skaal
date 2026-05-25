@@ -303,12 +303,11 @@ def connect(
 
     The decorated class must declare a `Backend` type-pin via its second
     generic parameter (`Store[T, Postgres]`, `BlobStore[S3]`, etc.).
-    `name` indexes into `Environment.backends` at bind time — the runtime
-    adapter reads the connection from there, and the deploy layer skips
-    Pulumi provisioning for this resource.
+    `name` is stored as the resource's `external_name`, and the deploy layer
+    skips Pulumi provisioning for that resource.
 
     Args:
-        name: Key into ``[env.<name>.backends]`` from `skaal.toml`.
+        name: Stable identifier for the user-supplied external connection.
         kind: The storage kind, mirroring `@storage`.
 
     Raises:

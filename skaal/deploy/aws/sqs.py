@@ -1,7 +1,7 @@
 """SQS channel synth class — `aws.sqs.Queue` per `CHANNEL` bound to `sqs`.
 
-Configuration tunables live in `AwsConfig.sqs`; override via
-``[env.<name>.backends.aws.options.sqs]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.sqs`; override them in the
+typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations

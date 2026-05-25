@@ -1,10 +1,9 @@
 """APIGW + Lambda synth class — `aws.apigatewayv2.Api` fronting a Lambda image.
 
 Used for `ASGI_SERVICE` resources (`app.mount(path, asgi_app)`).
-Configuration tunables live in `AwsConfig.apigw` (route shape, stage) and
-`AwsConfig.lambda_defaults.asgi_*` (timeout/memory ASGI overrides);
-override either via ``[env.<name>.backends.aws.options.apigw]`` or
-``[env.<name>.backends.aws.options.lambda_defaults]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.apigw` (route shape, stage)
+and `AwsEnvConfig.lambda_defaults.asgi_*` (timeout/memory ASGI overrides);
+override them in the typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """Secrets Manager synth class — `aws.secretsmanager.Secret` per `SECRET` resource.
 
-Configuration tunables live in `AwsConfig.secrets`; override via
-``[env.<name>.backends.aws.options.secrets]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.secrets`; override them in
+the typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations
