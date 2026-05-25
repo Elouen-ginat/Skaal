@@ -44,7 +44,11 @@ class S3Synth(SynthModule[AwsConfig]):
 
     def synthesize(self, ctx: SynthContext[AwsConfig]) -> SynthResult:
         cfg = ctx.config.s3
-        bucket = aws.s3.BucketV2(ctx.pulumi_name, tags=ctx.tags)
+        # `force_destroy=True` lets `destroy` delete the bucket even when it
+        # still holds objects. Without it a non-empty bucket fails destroy
+        # with `BucketNotEmpty` and is left as orphan state that collides
+        # with the next deploy (bucket names are account-global).
+        bucket = aws.s3.BucketV2(ctx.pulumi_name, force_destroy=True, tags=ctx.tags)
         sse = aws.s3.BucketServerSideEncryptionConfigurationV2(
             f"{ctx.pulumi_name}-sse",
             bucket=bucket.id,
