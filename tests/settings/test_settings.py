@@ -71,3 +71,26 @@ def test_environment_variables_override_pyproject(
     assert config.app == "examples.hello_world:app"
     assert config.default_environment == "staging"
     assert config.default_target is Target.AWS
+
+
+def test_binding_environment_re_exports_settings_loader(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from skaal.binding.environment import load_settings as binding_load_settings
+
+    (tmp_path / "pyproject.toml").write_text(
+        textwrap.dedent(
+            """
+            [tool.skaal]
+            default_environment = "dev"
+            """
+        ).lstrip(),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    reset_settings_cache()
+
+    config = binding_load_settings()
+
+    assert config.default_environment == "dev"
