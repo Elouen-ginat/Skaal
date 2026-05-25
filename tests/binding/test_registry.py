@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from skaal.backends.tokens import ALL_TOKENS, Apscheduler, Asyncio, Redis, Sqlite
-from skaal.binding.model import Target
 from skaal.binding.registry import (
     REGISTRY,
     BackendCapabilities,
@@ -16,7 +15,7 @@ from skaal.binding.registry import (
     tokens_for,
 )
 from skaal.errors import UnknownBackendError
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind, Target
 
 
 def test_registry_contains_every_token() -> None:

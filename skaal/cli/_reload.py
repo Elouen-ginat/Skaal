@@ -82,9 +82,13 @@ def default_reload_dirs() -> ReloadDirs:
 
 def _watch(dirs: ReloadDirs) -> ChangeStream:
     """Yield change batches from ``watchfiles``; isolated for testability."""
-    from watchfiles import PythonFilter, watch
+    from skaal._optional import optional_import
 
-    yield from watch(*dirs, watch_filter=PythonFilter(extra_extensions=(".toml",)))
+    watchfiles = optional_import("watchfiles", extra="serve", feature="`skaal run --reload`")
+
+    yield from watchfiles.watch(
+        *dirs, watch_filter=watchfiles.PythonFilter(extra_extensions=(".toml",))
+    )
 
 
 def _default_spawn(argv: ChildArgv) -> _Child:

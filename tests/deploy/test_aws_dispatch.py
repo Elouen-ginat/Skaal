@@ -18,10 +18,10 @@ pytest.importorskip("pulumi_aws")
 pytest.importorskip("pulumi_docker")
 pytest.importorskip("pulumi_random")
 
-from skaal.binding.model import Target
 from skaal.binding.registry import REGISTRY
 from skaal.deploy import DeployTarget, get_target
 from skaal.deploy.aws import TARGET, AwsConfig, AwsTarget
+from skaal.resources import Target
 
 
 def test_aws_target_satisfies_deploy_target_protocol() -> None:
@@ -60,21 +60,20 @@ def test_aws_target_default_config_is_typed() -> None:
 
 
 def test_aws_target_config_overlays_env_options() -> None:
-    """TOML overrides on `env.backends["aws"].options` flow into the config."""
-    from skaal.binding.model import BackendConfig, Environment
+    """The typed `Environment.aws` config flows through `config_for(env)`."""
+    from skaal.deploy.aws import AwsEnvConfig
+    from skaal.deploy.aws._config import LambdaConfig, PostgresConfig
+    from skaal.resources import Environment
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.AWS,
         region="us-east-1",
-        backends={
-            "aws": BackendConfig(
-                options={
-                    "lambda_defaults": {"memory_mb": 2048, "timeout_s": 60},
-                    "postgres": {"instance_class": "db.t3.medium"},
-                }
-            )
-        },
+        aws=AwsEnvConfig(
+            lambda_defaults=LambdaConfig(memory_mb=2048, timeout_s=60),
+            postgres=PostgresConfig(instance_class="db.t3.medium"),
+        ),
     )
     cfg = TARGET.config_for(env)
     assert isinstance(cfg, AwsConfig)
@@ -87,18 +86,18 @@ def test_aws_target_config_overlays_env_options() -> None:
 
 def test_aws_target_stack_name_is_app_plus_env() -> None:
     """`stack_name` is `<app>-<env>`."""
-    from skaal.binding.model import Environment, Plan
+    from skaal.resources import BoundPlan, Environment
 
-    bound = Plan(app="svc", environment="prod")
-    env = Environment(name="prod", target=Target.AWS)
+    bound = BoundPlan(app="svc", environment="prod")
+    env = Environment(project="test", name="prod", target=Target.AWS)
     assert TARGET.stack_name(bound, env) == "svc-prod"
 
 
 def test_aws_target_stack_config_wires_region() -> None:
     """`stack_config` exposes `aws:region` when an env region is set."""
-    from skaal.binding.model import Environment
+    from skaal.resources import Environment
 
-    env = Environment(name="prod", target=Target.AWS, region="us-west-2")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-west-2")
     assert TARGET.stack_config(env) == {"aws:region": "us-west-2"}
 
 

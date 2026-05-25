@@ -83,7 +83,7 @@ class SecretRef:
 
 
 class SecretSpec(BaseModel):
-    """Plan-file representation. All defaults are resolved.
+    """BoundPlan-file representation. All defaults are resolved.
 
     Pydantic BaseModel so it serialises through :class:`~skaal.plan.PlanFile`
     without custom hooks.  ``SecretRef.to_spec()`` produces these.

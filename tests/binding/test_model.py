@@ -7,21 +7,23 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from skaal.binding.model import (
-    BackendConfig,
+from skaal.resources import (
+    BoundPlan,
+    BoundResource,
     Environment,
     EnvOverride,
     LockEntry,
     LockFile,
-    Plan,
-    PlannedResource,
+    Resource,
+    ResourceKind,
+    SourceLocation,
     Target,
+    secret,
 )
-from skaal.inference.model import BlueprintResource, ResourceKind, SourceLocation
 
 
-def _sample_inferred(rid: str = "acme.users:Users") -> BlueprintResource:
-    return BlueprintResource(
+def _sample_inferred(rid: str = "acme.users:Users") -> Resource:
+    return Resource(
         id=rid,
         kind=ResourceKind.STORE,
         source=SourceLocation(module="acme.users", qualname="Users", file="acme/users.py", line=10),
@@ -34,11 +36,11 @@ def test_target_enum_has_three_variants() -> None:
 
 def test_environment_round_trips() -> None:
     env = Environment(
+        project="test",
         name="prod",
         target=Target.AWS,
         region="eu-west-1",
         overrides={"acme.users:Users": EnvOverride(backend="dynamodb")},
-        backends={"dynamodb": BackendConfig(region="eu-west-1")},
     )
     payload = env.model_dump_json()
     assert Environment.model_validate_json(payload) == env
@@ -52,6 +54,15 @@ def test_environment_rejects_extra_keys() -> None:
 def test_resource_override_round_trips() -> None:
     override = EnvOverride(backend="redis", region="us-east-1")
     assert EnvOverride.model_validate_json(override.model_dump_json()) == override
+
+
+def test_resource_override_accepts_deferred_secret_option() -> None:
+    override = EnvOverride(
+        backend="redis",
+        options={"url": secret("env", "REDIS_URL")},
+    )
+
+    assert override.options["url"] == secret("env", "REDIS_URL")
 
 
 def test_lock_entry_carries_pin_metadata() -> None:
@@ -76,23 +87,23 @@ def test_lock_file_holds_tuple_keys() -> None:
 
 def test_bound_plan_round_trips() -> None:
     inferred = _sample_inferred()
-    plan = Plan(
+    plan = BoundPlan(
         app="acme",
         environment="local",
         resources=(
-            PlannedResource(
-                inferred=inferred,
+            BoundResource(
+                resource=inferred,
                 backend="sqlite",
                 pinned=False,
             ),
         ),
     )
     payload = plan.model_dump_json(by_alias=True)
-    assert Plan.model_validate_json(payload) == plan
+    assert BoundPlan.model_validate_json(payload) == plan
 
 
 def test_bound_plan_is_frozen() -> None:
-    plan = Plan(app="acme", environment="local")
+    plan = BoundPlan(app="acme", environment="local")
     with pytest.raises(ValidationError):
         plan.app = "other"  # type: ignore[misc]
 
@@ -100,9 +111,9 @@ def test_bound_plan_is_frozen() -> None:
 def test_bound_resource_rejects_extra_keys() -> None:
     inferred = _sample_inferred()
     with pytest.raises(ValidationError):
-        PlannedResource.model_validate(
+        BoundResource.model_validate(
             {
-                "inferred": inferred.model_dump(),
+                "resource": inferred.model_dump(),
                 "backend": "sqlite",
                 "pinned": False,
                 "unknown": "rejected",

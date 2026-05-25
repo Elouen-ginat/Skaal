@@ -16,9 +16,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from skaal.inference.model import (
-    BlueprintResource,
+from skaal.resources import (
     Overrides,
+    Resource,
     ResourceKind,
     SourceLocation,
 )
@@ -27,14 +27,14 @@ if TYPE_CHECKING:
     from skaal.app import App
 
 
-def recognise_path_mounts(app: App) -> list[BlueprintResource]:
+def recognise_path_mounts(app: App) -> list[Resource]:
     """Return one ``ASGI_SERVICE`` resource per ``App.mount(path, asgi_app)`` entry."""
     path_mounts: dict[str, object] = getattr(app, "_asgi_path_mounts", {}) or {}
-    resources: list[BlueprintResource] = []
+    resources: list[Resource] = []
     for path in sorted(path_mounts):
         resource_id = f"{app.__class__.__module__}:{app.name}.mount({path})"
         resources.append(
-            BlueprintResource(
+            Resource(
                 id=resource_id,
                 kind=ResourceKind.ASGI_SERVICE,
                 source=SourceLocation.from_object(app.__class__),

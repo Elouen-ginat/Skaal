@@ -7,7 +7,7 @@ import pytest
 from skaal.backends.tokens import DynamoDB, Redis, RedisChannel
 from skaal.binding.registry import lookup_token
 from skaal.deploy._protocol import SynthSpec
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 def test_synth_spec_derives_backend_names_and_kinds_from_tokens() -> None:

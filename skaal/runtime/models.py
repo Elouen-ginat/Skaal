@@ -6,11 +6,10 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from skaal.binding.model import Environment, Plan, PlannedResource, Target
 from skaal.deploy._naming import resource_slug_key
-from skaal.deploy.aws._config import AwsConfig
-from skaal.deploy.gcp._config import GcpConfig
-from skaal.inference.model import ResourceKind
+from skaal.deploy.aws._config import AwsEnvConfig
+from skaal.deploy.gcp._config import GcpEnvConfig
+from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 
 RuntimeOptionValue = str | int | float | bool
 
@@ -87,14 +86,14 @@ class RuntimeBindingManifest(BaseModel):
     bindings: tuple[RuntimeResourceBinding, ...] = ()
 
     @classmethod
-    def from_bound_plan(cls, bound: Plan, env: Environment) -> RuntimeBindingManifest:
+    def from_bound_plan(cls, bound: BoundPlan, env: Environment) -> RuntimeBindingManifest:
         """Emit the runtime wiring contract for deploy-managed primitives."""
         connection_fn: Any
         if env.target is Target.AWS:
-            config: AwsConfig | GcpConfig = _aws_config_for_env(env)
+            config: AwsEnvConfig | GcpEnvConfig = env.aws
             connection_fn = _connection_for_aws_resource
         elif env.target is Target.GCP:
-            config = _gcp_config_for_env(env)
+            config = env.gcp
             connection_fn = _connection_for_gcp_resource
         else:
             msg = (
@@ -107,7 +106,7 @@ class RuntimeBindingManifest(BaseModel):
             binding
             for binding in (
                 _binding_for_resource(resource, config, connection_fn)
-                for resource in sorted(bound.resources, key=lambda item: item.inferred.id)
+                for resource in sorted(bound.resources, key=lambda item: item.resource.id)
             )
             if binding is not None
         )
@@ -123,31 +122,9 @@ class RuntimeBindingManifest(BaseModel):
         return self.model_dump_json(indent=2) + "\n"
 
 
-def _aws_config_for_env(env: Environment) -> AwsConfig:
-    backend_cfg = env.backends.get(Target.AWS.value)
-    if backend_cfg is None or not backend_cfg.options:
-        return AwsConfig()
-    merged = {
-        **AwsConfig().model_dump(),
-        **backend_cfg.options,
-    }
-    return AwsConfig.model_validate(merged)
-
-
-def _gcp_config_for_env(env: Environment) -> GcpConfig:
-    backend_cfg = env.backends.get(Target.GCP.value)
-    if backend_cfg is None or not backend_cfg.options:
-        return GcpConfig()
-    merged = {
-        **GcpConfig().model_dump(),
-        **backend_cfg.options,
-    }
-    return GcpConfig.model_validate(merged)
-
-
 def _binding_for_resource(
-    resource: PlannedResource,
-    config: AwsConfig | GcpConfig,
+    resource: BoundResource,
+    config: AwsEnvConfig | GcpEnvConfig,
     connection_fn: Any,
 ) -> RuntimeResourceBinding | None:
     if resource.external:
@@ -158,20 +135,20 @@ def _binding_for_resource(
         return None
 
     return RuntimeResourceBinding(
-        resource_id=resource.inferred.id,
-        qualified_class=resource.inferred.id,
+        resource_id=resource.resource.id,
+        qualified_class=resource.resource.id,
         connection=connection,
     )
 
 
 def _connection_for_aws_resource(
-    resource: PlannedResource,
-    config: AwsConfig,
+    resource: BoundResource,
+    config: AwsEnvConfig,
 ) -> BackendConnectionRef | None:
     slug_key = resource_slug_key(resource)
     options = _normalize_options(resource.options)
     backend = resource.backend
-    kind = resource.inferred.kind
+    kind = resource.resource.kind
 
     if kind is ResourceKind.STORE:
         if backend == "dynamodb":
@@ -243,13 +220,13 @@ def _connection_for_aws_resource(
 
 
 def _connection_for_gcp_resource(
-    resource: PlannedResource,
-    config: GcpConfig,
+    resource: BoundResource,
+    config: GcpEnvConfig,
 ) -> BackendConnectionRef | None:
     slug_key = resource_slug_key(resource)
     options = _normalize_options(resource.options)
     backend = resource.backend
-    kind = resource.inferred.kind
+    kind = resource.resource.kind
 
     if kind is ResourceKind.STORE:
         if backend == "firestore":

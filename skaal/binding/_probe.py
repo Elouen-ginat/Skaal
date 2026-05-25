@@ -1,13 +1,12 @@
 """Local-host probes for cloud credentials and region defaults.
 
 These helpers introspect the developer's machine to fill in the gaps when
-`skaal.toml` does not pin a value. They are used by ``skaal doctor``, the
+the declared `Environment` does not pin a value. They are used by ``skaal doctor``, the
 ``skaal.api.doctor`` Python entry point, and the deploy preflight — keeping
 all three in sync.
 
-`skaal.toml` (via the `Environment` model) is always the authoritative
-source; the env-var/file fallbacks here only kick in when an `Environment`
-leaves the field unset.
+The `Environment` object is always the authoritative source; the env-var/file
+fallbacks here only kick in when an `Environment` leaves the field unset.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment
+    from skaal.resources import Environment
 
 
 # ── GCP ───────────────────────────────────────────────────────────────────────
@@ -28,14 +27,11 @@ if TYPE_CHECKING:
 def resolve_gcp_project(env: Environment | None) -> str | None:
     """Return the active GCP project id.
 
-    Looks first at ``[env.<name>.backends.gcp].project`` on the given
-    `Environment`, then falls back to the ``GOOGLE_CLOUD_PROJECT`` and
-    ``GCP_PROJECT`` env vars.
+    Looks first at `Environment.project`, then falls back to the
+    ``GOOGLE_CLOUD_PROJECT`` and ``GCP_PROJECT`` env vars.
     """
-    if env is not None:
-        gcp_backend = env.backends.get("gcp")
-        if gcp_backend is not None and gcp_backend.project:
-            return gcp_backend.project
+    if env is not None and env.project:
+        return env.project
     return os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("GCP_PROJECT")
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from skaal.errors import RuntimeWiringError, SkaalConfigError
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 from skaal.runtime._registry import (
     RuntimeBackendFactoryContext,
     RuntimeTargetRegistration,

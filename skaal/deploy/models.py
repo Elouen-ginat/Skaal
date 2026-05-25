@@ -10,6 +10,8 @@ deploy code never round-trips through bare ``dict[str, Any]``. Concretely:
 - `BuildContext` — the strict Jinja2 render context for one resource's
   per-Lambda templates. Every variable referenced by a template lives
   here as a typed field.
+- `Artefact` and `ArtefactPlan` — the grouped build-image view of a
+    deployable plan before templates are rendered.
 - `ManifestResourceEntry` and `BuildManifest` — the pydantic shape of
   ``.skaal/build/<env>/manifest.json``. Reading the manifest back is one
   ``BuildManifest.model_validate_json(...)`` call.
@@ -23,15 +25,15 @@ JSON / template contexts via ``model_dump(mode="json")``.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from skaal.binding.model import Target
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind, Target
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment, PlannedResource
+    from skaal.resources import BoundResource, Environment
 
 
 class SkaalTags(BaseModel):
@@ -57,12 +59,12 @@ class SkaalTags(BaseModel):
     @classmethod
     def for_resource(
         cls,
-        resource: PlannedResource,
+        resource: BoundResource,
         env: Environment,
         fingerprint: str,
     ) -> SkaalTags:
         """Build the tag set for one bound resource."""
-        inferred = resource.inferred
+        inferred = resource.resource
         # AWS tag values reject backslashes (regex `[\p{L}\p{Z}\p{N}_.:/=+\-@]*`),
         # so source paths captured on Windows are normalised to forward slashes.
         portable_file = inferred.source.file.replace("\\", "/")
@@ -155,7 +157,29 @@ class BuildContext(BaseModel):
     bound_fingerprint: str
     app_fingerprint: str
     requirements: tuple[str, ...]
+    base_image: str | None = None
     dev_skaal_source: bool = False
+
+
+class Artefact(BaseModel):
+    """One rendered build context and the resources bound to it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    fingerprint: str
+    base_image: str | None = None
+    build_context: Path
+    bound_resources: tuple[str, ...] = ()
+
+
+class ArtefactPlan(BaseModel):
+    """The grouped artefact view of a deployable `BoundPlan`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    artefacts: tuple[Artefact, ...] = ()
+    bindings: dict[str, str] = Field(default_factory=dict)
 
 
 class ManifestResourceEntry(BaseModel):
@@ -170,11 +194,11 @@ class ManifestResourceEntry(BaseModel):
     external: bool
 
     @classmethod
-    def for_resource(cls, resource: PlannedResource, *, slug: str) -> ManifestResourceEntry:
+    def for_resource(cls, resource: BoundResource, *, slug: str) -> ManifestResourceEntry:
         """Build an entry from a bound resource and its rendered slug."""
         return cls(
-            id=resource.inferred.id,
-            kind=resource.inferred.kind,
+            id=resource.resource.id,
+            kind=resource.resource.kind,
             backend=resource.backend,
             slug=slug,
             external=resource.external,

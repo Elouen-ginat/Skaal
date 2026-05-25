@@ -12,9 +12,9 @@ inherit from `LambdaSynth` so they reuse the ECR + image + IAM + log
 group + function scaffold; storage backends inherit directly from
 `SynthModule[AwsConfig]`.
 
-No backend-name → function dict literal is edited; no IAM-policy table
-is edited (override `AwsConfig.iam.policies` via `skaal.toml`); no
-config-defaults are edited (override `AwsConfig.<section>` via TOML).
+No backend-name → function dict literal is edited; per-resource IAM
+grants are derived from inferred permissions (see `skaal.iam`); no
+config-defaults are edited (override `AwsEnvConfig.<section>` in Python).
 """
 
 from __future__ import annotations
@@ -25,12 +25,24 @@ from threading import Lock
 from typing import TYPE_CHECKING
 
 from skaal.deploy._registry import register_target
-from skaal.deploy.aws._config import AwsConfig
+from skaal.deploy.aws._config import (
+    ApiGatewayConfig,
+    AwsConfig,
+    AwsEnvConfig,
+    DynamoDBConfig,
+    EcrConfig,
+    EventBridgeConfig,
+    LambdaConfig,
+    PostgresConfig,
+    RedisConfig,
+    S3Config,
+    SqsConfig,
+)
 from skaal.deploy.aws._target import AwsTarget
 
 if TYPE_CHECKING:
     from skaal.deploy._protocol import ConsoleUrlResolver, SynthFn
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import ResourceKind
 
 _SYNTH_PATHS: tuple[tuple[str, str], ...] = (
     ("skaal.deploy.aws.apigw_lambda", "ApigwLambdaSynth"),
@@ -86,4 +98,18 @@ TARGET = _LazyAwsTarget()
 register_target(TARGET)
 
 
-__all__ = ["TARGET", "AwsConfig", "AwsTarget"]
+__all__ = [
+    "TARGET",
+    "ApiGatewayConfig",
+    "AwsConfig",
+    "AwsEnvConfig",
+    "AwsTarget",
+    "DynamoDBConfig",
+    "EcrConfig",
+    "EventBridgeConfig",
+    "LambdaConfig",
+    "PostgresConfig",
+    "RedisConfig",
+    "S3Config",
+    "SqsConfig",
+]

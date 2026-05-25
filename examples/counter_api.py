@@ -41,3 +41,7 @@ async def home(name: str = "world") -> dict[str, str | int]:
 
 
 app.mount("/", api)
+
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="counter-api", region="us-east-1")

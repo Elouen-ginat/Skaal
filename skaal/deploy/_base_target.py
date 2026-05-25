@@ -34,10 +34,10 @@ from skaal.deploy._protocol import (
     WhereSpec,
 )
 from skaal.errors import SkaalDeployError, UnknownBackendError
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment, Plan, Target
+    from skaal.resources import BoundPlan, Environment, Target
 
 
 class BaseDeployTarget(DeployTarget):
@@ -185,23 +185,22 @@ class BaseDeployTarget(DeployTarget):
             }
 
     def config_for(self, env: Environment) -> TargetConfig:
-        """Overlay any TOML overrides from `env.backends[<target>]`.
+        """Return the env's typed per-target config (ADR 043 §4.2).
 
-        Targets that need richer loading (multi-section overlays, secret
-        refs, …) override this. The default reads
-        `env.backends[<target.value>].options` and validates it against
-        the target's `TargetConfig` schema.
+        Concrete subclasses override this to return the matching
+        `Environment.aws` / `Environment.gcp` field; the default falls
+        back to the target's frozen defaults for environments that left
+        the field at its factory default.
         """
-        backend_cfg = env.backends.get(self.target.value)
-        if backend_cfg is None or not backend_cfg.options:
-            return self._default_config
-        merged = {
-            **self._default_config.model_dump(),
-            **backend_cfg.options,
-        }
-        return self._config_cls.model_validate(merged)
+        from skaal.resources import Target
 
-    def stack_name(self, bound: Plan, env: Environment) -> str:
+        if self.target is Target.AWS:
+            return env.aws
+        if self.target is Target.GCP:
+            return env.gcp
+        return self._default_config
+
+    def stack_name(self, bound: BoundPlan, env: Environment) -> str:
         return f"{bound.app}-{env.name}"
 
     def stack_config(self, env: Environment) -> Mapping[str, str]:

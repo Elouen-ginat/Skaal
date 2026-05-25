@@ -1,7 +1,7 @@
 """Secrets Manager synth class — `aws.secretsmanager.Secret` per `SECRET` resource.
 
-Configuration tunables live in `AwsConfig.secrets`; override via
-``[env.<name>.backends.aws.options.secrets]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.secrets`; override them in
+the typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from skaal.deploy.aws._where import (
     WHERE_PRIMARY,
     secret_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class SecretsManagerSynth(SynthModule[AwsConfig]):
@@ -48,7 +48,15 @@ class SecretsManagerSynth(SynthModule[AwsConfig]):
 
     def synthesize(self, ctx: SynthContext[AwsConfig]) -> SynthResult:
         cfg = ctx.config.secrets
-        secret = aws.secretsmanager.Secret(ctx.pulumi_name, tags=ctx.tags)
+        # `recovery_window_in_days` is configurable via
+        # `AwsEnvConfig.secrets.recovery_window_in_days` (default `0`).
+        # The Secrets Manager default (30) would block re-deploys for 30
+        # days because the deterministic secret name stays reserved.
+        secret = aws.secretsmanager.Secret(
+            ctx.pulumi_name,
+            recovery_window_in_days=cfg.recovery_window_in_days,
+            tags=ctx.tags,
+        )
         env_key = f"{cfg.env_var_prefix}{ctx.slug_key}{cfg.env_var_suffix}"
         return SynthResult(
             resource_id=ctx.resource_id,

@@ -28,28 +28,31 @@ from __future__ import annotations
 import hashlib
 import json
 
-from skaal.binding.model import (
-    BackendConfig,
-    Environment,
-    LockFile,
-    Plan,
-    PlannedResource,
-)
 from skaal.binding.registry import BackendSpec, default_entry_for, lookup
 from skaal.errors import (
     BackendKindMismatch,
     BackendNotAvailableForTarget,
+    DeferredEnvOptionResolutionError,
     TypePinViolation,
 )
-from skaal.inference.model import Blueprint, BlueprintResource
+from skaal.resources import (
+    Blueprint,
+    BoundPlan,
+    BoundResource,
+    Environment,
+    LockFile,
+    Resource,
+    SecretRef,
+    Target,
+)
 
 
-def plan(plan: Blueprint, env: Environment, lock: LockFile) -> Plan:
+def plan(plan: Blueprint, env: Environment, lock: LockFile) -> BoundPlan:
     """Bind every resource in ``plan`` to one concrete backend.
 
     Args:
         plan: The deterministic, environment-independent inference output.
-        env: The active environment from `skaal.toml`.
+        env: The active environment declared in Python via `app.env(...)`.
         lock: The pin-on-first-deploy state from `skaal.lock`.
 
     Returns:
@@ -65,7 +68,7 @@ def plan(plan: Blueprint, env: Environment, lock: LockFile) -> Plan:
         UnknownBackendError: A string in the env or lock did not resolve to a token.
     """
     bound = tuple(_bind_resource(res, env, lock) for res in plan.resources)
-    skeleton = Plan(
+    skeleton = BoundPlan(
         app=plan.app,
         environment=env.name,
         resources=bound,
@@ -75,7 +78,7 @@ def plan(plan: Blueprint, env: Environment, lock: LockFile) -> Plan:
     return skeleton.model_copy(update={"bound_fingerprint": _bound_fingerprint(skeleton)})
 
 
-def _bound_fingerprint(plan: Plan) -> str:
+def _bound_fingerprint(plan: BoundPlan) -> str:
     """Compute the 16-hex-char fingerprint of ``plan`` (excluding itself)."""
     data = plan.model_dump(
         mode="json",
@@ -84,13 +87,13 @@ def _bound_fingerprint(plan: Plan) -> str:
         # the binding choice itself, so it must not perturb the plan fingerprint.
         exclude={"bound_fingerprint": True, "resources": {"__all__": {"pinned"}}},
     )
-    data["resources"] = sorted(data["resources"], key=lambda r: (r["backend"], r["inferred"]["id"]))
+    data["resources"] = sorted(data["resources"], key=lambda r: (r["backend"], r["resource"]["id"]))
     data["edges"] = sorted(data["edges"], key=lambda e: (e["source_id"], e["target_id"], e["kind"]))
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()[:16]
 
 
-def _bind_resource(res: BlueprintResource, env: Environment, lock: LockFile) -> PlannedResource:
+def _bind_resource(res: Resource, env: Environment, lock: LockFile) -> BoundResource:
     pinned_backend = res.overrides.backend
     lock_entry = lock.entries.get((env.name, res.id))
     env_override = env.overrides.get(res.id)
@@ -134,7 +137,7 @@ def _bind_resource(res: BlueprintResource, env: Environment, lock: LockFile) -> 
             env,
             pinned=False,
             region=env_override.region,
-            options=env_override.options,
+            options=_resolve_env_override_options(res.id, env_override.options),
         )
 
     entry = default_entry_for(res.kind, env.target)
@@ -142,7 +145,7 @@ def _bind_resource(res: BlueprintResource, env: Environment, lock: LockFile) -> 
     return _build(res, entry, env, pinned=False)
 
 
-def _validate(entry: BackendSpec, res: BlueprintResource, env: Environment) -> None:
+def _validate(entry: BackendSpec, res: Resource, env: Environment) -> None:
     if env.target not in entry.targets:
         raise BackendNotAvailableForTarget(entry.token_class.name, env.target.value)
     if res.kind.value not in entry.token_class.kinds:
@@ -150,28 +153,67 @@ def _validate(entry: BackendSpec, res: BlueprintResource, env: Environment) -> N
 
 
 def _build(
-    res: BlueprintResource,
+    res: Resource,
     entry: BackendSpec,
     env: Environment,
     *,
     pinned: bool,
     region: str | None = None,
     options: dict[str, str] | None = None,
-) -> PlannedResource:
+) -> BoundResource:
     external = res.overrides.external
     external_name = res.overrides.external_name
-    backend_config: BackendConfig | None
-    if external and external_name is not None:
-        backend_config = env.backends.get(external_name) or env.backends.get(entry.token_class.name)
-    else:
-        backend_config = env.backends.get(entry.token_class.name)
-    return PlannedResource(
-        inferred=res,
+    return BoundResource(
+        resource=res,
         backend=entry.token_class.name,
         region=region if region is not None else env.region,
-        options=dict(options or {}),
-        backend_config=backend_config,
+        options=_enrich_options(entry.token_class.name, env, options),
         pinned=pinned,
         external=external,
         external_name=external_name,
     )
+
+
+def _resolve_env_override_options(
+    resource_id: str,
+    options: dict[str, str | SecretRef],
+) -> dict[str, str]:
+    """Materialize the currently supported env override option shape.
+
+    `BoundResource.options` still feeds runtime surfaces that expect concrete
+    strings. `EnvOverride.options` now accepts `SecretRef` at the model layer
+    per ADR 043, but unresolved deferred values must fail fast until the
+    explicit bind-time resolution seam lands.
+    """
+    resolved: dict[str, str] = {}
+    for key, value in options.items():
+        if isinstance(value, SecretRef):
+            raise DeferredEnvOptionResolutionError(resource_id, key, value.provider.value)
+        resolved[key] = value
+    return resolved
+
+
+def _enrich_options(
+    backend_name: str,
+    env: Environment,
+    options: dict[str, str] | None,
+) -> dict[str, str]:
+    """Carry env-level typed config into runtime options.
+
+    The deploy synth reads its config off `env.aws` / `env.gcp` directly,
+    but the local runtime adapter receives only the bound resource. For
+    backends whose local runtime needs project / dataset / location
+    pins (BigQuery today), copy those values into ``options`` so the
+    runtime factory can read them from one place.
+    """
+    out: dict[str, str] = dict(options or {})
+    if backend_name == "bigquery" and env.target in (Target.GCP, Target.LOCAL):
+        bq = env.gcp.bigquery
+        project = bq.project or env.project
+        if project:
+            out.setdefault("project", project)
+        if bq.dataset:
+            out.setdefault("dataset", bq.dataset)
+        if bq.location:
+            out.setdefault("location", bq.location)
+    return out

@@ -24,7 +24,7 @@ from skaal.deploy.aws._where import (
     eventbridge_console_url,
     lambda_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 from skaal.schedule import Cron, Every
 
 
@@ -61,7 +61,7 @@ class EventBridgeLambdaSynth(LambdaSynth):
         pre: PreScaffold,
     ) -> tuple[Any, ...]:
         cfg = ctx.config.eventbridge
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         expression = self._schedule_expression(
             overrides.trigger, fallback=cfg.fallback_schedule_expression
         )

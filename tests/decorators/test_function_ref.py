@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import inspect
+from typing import cast
 
-from skaal import FunctionRef
-from skaal.inference.model import (
-    BlueprintResource,
+from skaal import App, FunctionRef
+from skaal.resources import (
     Overrides,
+    Resource,
     ResourceKind,
     SourceLocation,
 )
@@ -17,9 +18,14 @@ async def _example(x: int, y: str = "ok") -> str:
     return f"{x}-{y}"
 
 
+def _inferred_id(target: object) -> str:
+    inferred = getattr(target, "__skaal_inferred__")
+    return cast(str, inferred.id)
+
+
 def _build_ref(*, overrides: Overrides | None = None) -> FunctionRef[..., str]:
     overrides = overrides or Overrides()
-    inferred = BlueprintResource(
+    inferred = Resource(
         id="m:_example",
         kind=ResourceKind.FUNCTION,
         source=SourceLocation.from_object(_example),
@@ -60,3 +66,29 @@ def test_function_ref_exposes_inferred_resource() -> None:
     ref = _build_ref(overrides=Overrides(backend="redis"))
     assert ref.__skaal_inferred__.kind == ResourceKind.FUNCTION
     assert ref.__skaal_inferred__.overrides.backend == "redis"
+
+
+def test_app_expose_carries_named_identity_override() -> None:
+    app = App("svc")
+
+    @app.expose(identity="user_api")
+    async def login() -> dict[str, str]:
+        return {"status": "ok"}
+
+    assert login.overrides.identity == "user_api"
+    assert login.__skaal_inferred__.overrides.identity == "user_api"
+
+
+def test_app_expose_normalizes_callable_identity_override() -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def login() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.expose(identity=login)
+    async def logout() -> dict[str, str]:
+        return {"status": "ok"}
+
+    assert logout.overrides.identity == _inferred_id(login)
+    assert logout.__skaal_inferred__.overrides.identity == _inferred_id(login)

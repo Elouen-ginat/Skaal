@@ -1,27 +1,22 @@
-"""Typed configuration for the GCP deploy target (ADR 042).
+"""Typed configuration for the GCP deploy target (ADR 042, ADR 043 §4.2).
 
-Mirrors `skaal.deploy.aws._config.AwsConfig`: every numeric / string default
-the GCP synth modules apply lives in one of the pydantic models below.
-``GcpConfig.from_env(env)`` overlays
-``env.backends["gcp"].options.<section>`` from `skaal.toml` on top.
+Mirrors `skaal.deploy.aws._config.AwsEnvConfig`: every numeric / string
+default the GCP synth modules apply lives in one of the pydantic models
+below. Users compose `GcpEnvConfig` inline on `app.env(...)`:
 
-Example `skaal.toml` overlay:
+```python
+from skaal.deploy.gcp import BigQueryConfig, CloudRunConfig, GcpEnvConfig
 
-```toml
-[env.prod]
-target = "gcp"
-region = "us-central1"
-
-[env.prod.backends.gcp]
-project = "acme-prod"
-
-[env.prod.backends.gcp.options.cloud_run_defaults]
-memory = "1Gi"
-timeout_s = 600
-max_instances = 50
-
-[env.prod.backends.gcp.options.bigquery]
-location = "EU"
+app.env(
+    "prod",
+    target="gcp",
+    project="acme-prod",
+    region="us-central1",
+    gcp=GcpEnvConfig(
+        cloud_run=CloudRunConfig(memory="1Gi", timeout_s=600, max_instances=50),
+        bigquery=BigQueryConfig(location="EU"),
+    ),
+)
 ```
 """
 
@@ -41,22 +36,12 @@ class IamConfig(TargetConfig):
 
     provision_service_account: bool = False
     service_account_display_name: str = "Skaal Cloud Run service account"
-    # Roles attached to every Skaal service account. Override per-deploy via
-    # `skaal.toml` when stricter scoping is required.
+    # Baseline operational roles attached to every Skaal runtime service
+    # account; resource access comes from `skaal.iam.gcp.service_account_for`.
     base_roles: tuple[str, ...] = (
         "roles/logging.logWriter",
         "roles/monitoring.metricWriter",
     )
-    # Per-storage-backend roles attached when a peer of that backend is wired
-    # into the same Cloud Run service.
-    storage_roles: dict[str, str] = {
-        "firestore": "roles/datastore.user",
-        "gcs": "roles/storage.objectAdmin",
-        "pubsub": "roles/pubsub.publisher",
-        "postgres": "roles/cloudsql.client",
-        "bigquery": "roles/bigquery.dataEditor",
-        "gcp-secret-manager": "roles/secretmanager.secretAccessor",
-    }
 
 
 class ArtifactRegistryConfig(TargetConfig):
@@ -112,6 +97,18 @@ class FirestoreConfig(TargetConfig):
 
     location_id: str = "nam5"
     type_: Literal["FIRESTORE_NATIVE", "DATASTORE_MODE"] = "FIRESTORE_NATIVE"
+    # `pulumi destroy` only calls the GCP DeleteDatabase API when
+    # `deletion_policy="DELETE"`. With the pulumi-gcp default
+    # `"ABANDON"`, destroy silently leaks the database — and Firestore
+    # database ids are project-global and not adoptable, so the next
+    # deploy 409s. Default `"DELETE"` mirrors S3 `force_destroy` and
+    # GCS `force_destroy`: a successful deploy is fully destroyable.
+    deletion_policy: Literal["DELETE", "ABANDON"] = "DELETE"
+    # Pin the server-side delete guard off so destroy is not blocked
+    # even when a user toggles protection through another channel.
+    delete_protection_state: Literal["DELETE_PROTECTION_DISABLED", "DELETE_PROTECTION_ENABLED"] = (
+        "DELETE_PROTECTION_DISABLED"
+    )
     env_var_prefix: str = "SKAAL_TABLE_"
 
 
@@ -123,6 +120,10 @@ class GcsConfig(TargetConfig):
     location: str = "US"
     storage_class: Literal["STANDARD", "NEARLINE", "COLDLINE", "ARCHIVE"] = "STANDARD"
     uniform_bucket_level_access: bool = True
+    # Mirrors `S3Config.force_destroy`. Defaults to `True` so destroy
+    # works even when the bucket still holds objects; bucket names are
+    # project-global so a stuck non-empty bucket blocks re-deploy.
+    force_destroy: bool = True
     env_var_prefix: str = "SKAAL_BUCKET_"
 
 
@@ -164,12 +165,21 @@ class PostgresConfig(TargetConfig):
 
 
 class BigQueryConfig(TargetConfig):
-    """Defaults for `gcp.bigquery.Dataset` / `Table` resources."""
+    """Defaults for `gcp.bigquery.Dataset` / `Table` resources.
+
+    `dataset` and `project` are env-level overrides — they pin the dataset
+    name and project used by the local BigQuery runtime adapter when an
+    app pins a `Table[BigQuery]` and runs against real BigQuery from a
+    `local` target. On `gcp` deploys, dataset names are derived from
+    `ctx.resource_slug` and project flows from `Environment.project`.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     location: str = "US"
     delete_contents_on_destroy: bool = True
+    dataset: str = ""
+    project: str = ""
     env_var_prefix: str = "SKAAL_BQ_"
     env_var_dataset_suffix: str = "_DATASET"
     env_var_project_suffix: str = "_PROJECT"
@@ -198,12 +208,11 @@ class CloudTasksConfig(TargetConfig):
     env_var_queue_suffix: str = "_QUEUE"
 
 
-class GcpConfig(TargetConfig):
-    """Aggregated GCP target config — every sub-config is TOML-overrideable.
+class GcpEnvConfig(TargetConfig):
+    """Aggregated GCP env config — every sub-config is a typed pydantic model.
 
-    Constructed once per `Environment` via
-    `GcpTarget.config_for(env) → GcpConfig.from_env(env)`; synth functions
-    read fields off `ctx.config.<section>`.
+    Constructed once per `Environment` via `Environment.gcp`; synth
+    functions read fields off `ctx.config.<section>`.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -223,6 +232,9 @@ class GcpConfig(TargetConfig):
     cloud_tasks: CloudTasksConfig = CloudTasksConfig()
 
 
+GcpConfig = GcpEnvConfig
+
+
 __all__ = [
     "ArtifactRegistryConfig",
     "BigQueryConfig",
@@ -233,6 +245,7 @@ __all__ = [
     "CloudTasksConfig",
     "FirestoreConfig",
     "GcpConfig",
+    "GcpEnvConfig",
     "GcsConfig",
     "IamConfig",
     "PostgresConfig",

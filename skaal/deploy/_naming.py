@@ -4,24 +4,29 @@ from __future__ import annotations
 
 import hashlib
 
-from skaal.binding.model import PlannedResource
+from skaal.resources import BoundResource
 
 
-def resource_slug(resource: PlannedResource) -> str:
+def resource_slug(resource: BoundResource) -> str:
     """Return a filesystem-safe slug for a bound resource.
 
-    Lowercased so the slug also satisfies GCP resource-id constraints
-    (Firestore database ids require ``[a-z0-9-]``, Cloud Run service
-    names require lowercase, etc.). AWS resource names are case-
-    insensitive, so lowercasing is safe everywhere.
+    Lowercased and `[a-z0-9-]` only — underscores in the Python source name
+    (e.g. `list_uploads`) collapse to hyphens. This satisfies the strictest
+    cloud naming rules in one shape: Cloud Run service ids reject `_`, Cloud
+    SQL instance ids reject `_`, Firestore database ids require `[a-z0-9-]`,
+    Artifact Registry repository ids reject `_`. AWS resource names are
+    case-insensitive and accept `-`, so a single normalised slug works for
+    every target. `resource_slug_key(...)` flips `-` back to `_` for the
+    upper-snake env-var key, so this rename doesn't change env-var shapes.
     """
-    bare = resource.inferred.source.bare_name or "resource"
-    digest = hashlib.sha256(resource.inferred.id.encode("utf-8")).hexdigest()[:8]
-    safe = "".join(c if c.isalnum() or c in {"-", "_"} else "_" for c in bare).lower()
-    return f"{safe}-{digest}"
+    bare = resource.resource.source.bare_name or "resource"
+    digest = hashlib.sha256(resource.resource.id.encode("utf-8")).hexdigest()[:8]
+    safe = "".join(c if c.isalnum() or c == "-" else "-" for c in bare).lower()
+    collapsed = "-".join(part for part in safe.split("-") if part) or "resource"
+    return f"{collapsed}-{digest}"
 
 
-def resource_slug_key(resource: PlannedResource) -> str:
+def resource_slug_key(resource: BoundResource) -> str:
     """Return the upper-case env-var token derived from `resource_slug`."""
     return resource_slug(resource).replace("-", "_").upper()
 

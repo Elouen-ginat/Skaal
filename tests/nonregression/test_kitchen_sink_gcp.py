@@ -4,6 +4,8 @@ Exercises every public decorator (KV + blob + relational storage, channel,
 function with full resilience policies, job, two schedule kinds, sub-module
 composition) on top of the GCP deploy path: Cloud Run + Firestore +
 Cloud SQL + GCS + Cloud Scheduler + Pub/Sub.
+
+See `test_gcp_deploy` for the rationale behind the in-place env override.
 """
 
 from __future__ import annotations
@@ -27,12 +29,28 @@ GCP_REGION_ENV = "SKAAL_NONREGRESSION_GCP_REGION"
 def _skaal_toml(project: str, region: str) -> str:
     return textwrap.dedent(
         f"""
+        # Dead file post-ADR 043 §4 — see `test_gcp_deploy` docstring.
         [env.prod]
         target = "gcp"
         region = "{region}"
-
-        [env.prod.backends.gcp]
         project = "{project}"
+        """
+    ).lstrip()
+
+
+def _gcp_env_override(project: str, region: str) -> str:
+    return textwrap.dedent(
+        f"""
+        # Test-only override: re-target `prod` at GCP for non-regression runs.
+        from skaal.binding import Environment as _SkaalEnvironment
+        from skaal.resources import Target as _SkaalTarget
+
+        app.envs["prod"] = _SkaalEnvironment(
+            name="prod",
+            target=_SkaalTarget.GCP,
+            project={project!r},
+            region={region!r},
+        )
         """
     ).lstrip()
 
@@ -59,6 +77,7 @@ def test_kitchen_sink_gcp_deploy(tmp_path: Path) -> None:
         target="gcp",
         deploy_budget_seconds=900,
         gcp_project=project,
+        append_files={"app/app.py": _gcp_env_override(project, region)},
     ) as stack:
         base_url = find_endpoint_url(stack.deploy_stdout, marker="run.app")
 

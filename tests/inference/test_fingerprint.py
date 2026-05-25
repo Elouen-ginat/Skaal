@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 from skaal.inference.fingerprint import fingerprint_plan, fingerprint_resource
-from skaal.inference.model import (
+from skaal.resources import (
     Blueprint,
-    BlueprintResource,
     Edge,
     EdgeKind,
+    Resource,
     ResourceKind,
     SourceLocation,
 )
 
 
-def _resource(rid: str, kind: ResourceKind = ResourceKind.STORE) -> BlueprintResource:
-    return BlueprintResource(
+def _resource(rid: str, kind: ResourceKind = ResourceKind.STORE) -> Resource:
+    return Resource(
         id=rid,
         kind=kind,
         source=SourceLocation(module="m", qualname=rid, file="m.py", line=1),

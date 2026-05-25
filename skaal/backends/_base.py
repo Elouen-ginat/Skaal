@@ -8,7 +8,7 @@ once Phase 4 wires that syntax.
 The token carries:
 
 - ``name`` — the registry-facing string form (matches `BackendEntry.token.name`
-  and the string used inside ``skaal.toml`` env overrides).
+   and the string used in `Environment.overrides` / lock entries).
 - ``kinds`` — the `ResourceKind` values (as strings) this backend can satisfy.
 - ``NativeClient`` — the concrete SDK type returned by `.native()` on a
   type-pinned primitive. Phase 3 narrows this to ``object`` for backends whose

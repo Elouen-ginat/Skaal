@@ -13,10 +13,9 @@ import pytest
 from skaal import api
 from skaal.api import _where
 from skaal.app import App
-from skaal.binding.model import Target
 from skaal.cli._load import AppSpec
-from skaal.inference.model import ResourceKind
 from skaal.plugins import Plugin, PluginRegistry
+from skaal.resources import Environment, ResourceKind, Target
 
 _FIXTURE = textwrap.dedent(
     """
@@ -34,20 +33,12 @@ _FIXTURE = textwrap.dedent(
     @app.expose()
     async def greet(name: str) -> dict[str, str]:
         return {"hello": name}
+
+
+    app.env("local", target="local")
+    app.env("prod", target="aws", project="api-fixture", region="us-east-1")
     """
 )
-
-
-_SKAAL_TOML = textwrap.dedent(
-    """
-    [env.local]
-    target = "local"
-
-    [env.prod]
-    target = "aws"
-    region = "us-east-1"
-    """
-).lstrip()
 
 
 @pytest.fixture
@@ -56,7 +47,6 @@ def fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, A
     pkg_dir.mkdir()
     (pkg_dir / "__init__.py").write_text("")
     (pkg_dir / "app.py").write_text(_FIXTURE)
-    (tmp_path / "skaal.toml").write_text(_SKAAL_TOML)
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.chdir(tmp_path)
     sys.modules.pop("api_fixture_pkg", None)
@@ -117,6 +107,10 @@ def test_diff_bound_plans_reports_structural_changes(
             @app.storage()
             class Tokens(Store[dict]):
                 pass
+
+
+            app.env("local", target="local")
+            app.env("prod", target="aws", project="api-fixture", region="us-east-1")
             """
         )
     )
@@ -147,8 +141,8 @@ def test_trace_resolves_log_line(fixture_app: tuple[str, App]) -> None:
 
     hit = api.find_source("error resource=api_fixture_pkg.app:greet", target)
 
-    assert hit.resource.inferred.id == "api_fixture_pkg.app:greet"
-    assert hit.resource.inferred.source.qualname == "greet"
+    assert hit.resource.resource.id == "api_fixture_pkg.app:greet"
+    assert hit.resource.resource.source.qualname == "greet"
 
 
 def test_trace_rejects_unknown_resource(fixture_app: tuple[str, App]) -> None:
@@ -186,7 +180,7 @@ def test_where_resolves_resource_console_url(
 
     hit = api.locate("api_fixture_pkg.app:Sessions", target)
 
-    assert hit.resource.inferred.id == "api_fixture_pkg.app:Sessions"
+    assert hit.resource.resource.id == "api_fixture_pkg.app:Sessions"
     assert hit.provider_type == "aws:dynamodb/table:Table"
     assert hit.physical_id == "skaal-sessions"
     assert "dynamodbv2" in hit.console_url
@@ -236,6 +230,95 @@ def test_where_builtin_target_metadata_survives_reset(
 
     assert hit.provider_type == "aws:dynamodb/table:Table"
     assert hit.console_url.endswith("#table?name=built-in-store")
+
+
+class _RaisingWhereTarget:
+    def where_console_url_resolvers(self) -> dict[str, object]:
+        raise ImportError("optional provider SDK missing")
+
+    def where_resource_type_preferences(self) -> dict[ResourceKind, tuple[str, ...]]:
+        raise ImportError("optional provider SDK missing")
+
+
+def test_where_falls_back_to_builtin_aws_metadata_when_target_imports_fail(
+    fixture_app: tuple[str, App], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, _ = fixture_app
+    fake_state = {
+        "resources": [
+            {
+                "type": "aws:dynamodb/table:Table",
+                "outputs": {
+                    "name": "fallback-store",
+                    "id": "fallback-store",
+                    "tags": {
+                        "skaal:resource_id": "api_fixture_pkg.app:Sessions",
+                    },
+                },
+            }
+        ]
+    }
+
+    monkeypatch.setattr(_where, "_get_deploy_target_safely", lambda target: _RaisingWhereTarget())
+    monkeypatch.setattr(
+        _where,
+        "_load_stack_deployment",
+        lambda bound, env, stack_name: fake_state,
+    )
+
+    hit = api.locate("api_fixture_pkg.app:Sessions", target)
+
+    assert hit.provider_type == "aws:dynamodb/table:Table"
+    assert hit.console_url.endswith("#table?name=fallback-store")
+
+
+def test_where_builtin_resource_preferences_survive_target_import_failures() -> None:
+    assert _where._resource_type_preferences(Target.AWS)[ResourceKind.ASGI_SERVICE] == (
+        "aws:apigatewayv2/api:Api",
+        "aws:lambda/function:Function",
+    )
+    assert _where._resource_type_preferences(Target.GCP)[ResourceKind.JOB] == (
+        "gcp:cloudtasks/queue:Queue",
+        "gcp:cloudrunv2/service:Service",
+    )
+
+
+def test_where_falls_back_to_builtin_gcp_metadata_when_target_imports_fail(
+    fixture_app: tuple[str, App], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, _ = fixture_app
+    fake_state = {
+        "resources": [
+            {
+                "type": "gcp:storage/bucket:Bucket",
+                "outputs": {
+                    "name": "fallback-bucket",
+                    "project": "skaal-gcp",
+                    "tags": {
+                        "skaal:resource_id": "api_fixture_pkg.app:Sessions",
+                    },
+                },
+            }
+        ]
+    }
+
+    monkeypatch.setattr(_where, "_get_deploy_target_safely", lambda target: _RaisingWhereTarget())
+    monkeypatch.setattr(
+        _where,
+        "_load_stack_deployment",
+        lambda bound, env, stack_name: fake_state,
+    )
+
+    hit = _where.resolve_where(
+        "api_fixture_pkg.app:Sessions",
+        api.plan(target).bound,
+        Environment(project="skaal-gcp", name="prod", target=Target.GCP, region="us-central1"),
+    )
+
+    assert hit.provider_type == "gcp:storage/bucket:Bucket"
+    assert hit.console_url == (
+        "https://console.cloud.google.com/storage/browser/fallback-bucket?project=skaal-gcp"
+    )
 
 
 class _WherePlugin(Plugin):
@@ -333,8 +416,8 @@ def test_where_plugin_resolver_handles_missing_region(
     fixture_app: tuple[str, App], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     target, _ = fixture_app
-    from skaal.binding.model import Environment
     from skaal.plugins import _reset_for_tests as reset_plugins
+    from skaal.resources import Environment
 
     reset_plugins()
     _where._reset_for_tests()
@@ -349,7 +432,7 @@ def test_where_plugin_resolver_handles_missing_region(
         hit = _where.resolve_where(
             "api_fixture_pkg.app:Sessions",
             api.plan(target).bound,
-            Environment(name="prod", target=Target.AWS, region=None),
+            Environment(project="test", name="prod", target=Target.AWS, region=None),
         )
     finally:
         reset_plugins()

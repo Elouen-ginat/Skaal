@@ -9,10 +9,13 @@ from typing import TYPE_CHECKING, Any, TypeVar, overload
 from skaal.module import Module, ModuleExport
 
 if TYPE_CHECKING:
-    from skaal.binding import Environment, LockFile, Plan
+    from skaal.binding import BoundPlan, Environment, LockFile
     from skaal.inference import Blueprint
 
 F = TypeVar("F", bound=Callable[..., Any])
+
+
+_ENV_SENTINEL: dict[str, Any] = {}
 
 
 class App(Module):
@@ -21,7 +24,8 @@ class App(Module):
     `App` extends `Module` with HTTP mounting via `mount()`. Storage,
     expose, topic, schedule, job, and attach methods are inherited
     from `Module`. Deployment target and region are environment concerns
-    bound through `skaal.toml` and the binding layer (ADR 028 §6.3); they
+    declared through `app.env(...)` and consumed by the binding layer
+    (ADR 028 §6.3); they
     are not declared in application code.
 
     Examples:
@@ -114,32 +118,85 @@ class App(Module):
         self,
         env: str | Environment = "local",
         *,
-        toml_path: Path = Path("skaal.toml"),
         lock_path: Path = Path("skaal.lock"),
         lock: LockFile | None = None,
-    ) -> Plan:
-        """Return the deployment `Plan` for this app.
+    ) -> BoundPlan:
+        """Return the deployment `BoundPlan` for this app.
 
         Args:
-            env: Environment name from `skaal.toml`, or a pre-loaded `Environment`.
-            toml_path: Optional path to `skaal.toml` when ``env`` is a name.
+            env: Environment name from `app.envs`, or a pre-loaded `Environment`.
             lock_path: Path to `skaal.lock` when ``lock`` is not supplied.
             lock: Optional pre-loaded `LockFile`.
 
         Returns:
-            The bound deployment `Plan` for this app.
+            The bound deployment `BoundPlan` for this app.
         """
         from skaal.binding import Environment as LoadedEnvironment
         from skaal.binding import LockFile as LoadedLockFile
         from skaal.binding import plan as build_plan
+        from skaal.errors import SkaalConfigError
 
-        environment = (
-            env
-            if isinstance(env, LoadedEnvironment)
-            else LoadedEnvironment.load(env, path=toml_path)
-        )
+        if isinstance(env, LoadedEnvironment):
+            environment = env
+        elif env in self.envs:
+            environment = self.envs[env]
+        elif env == "local":
+            from skaal.binding import Target
+
+            environment = LoadedEnvironment(name="local", target=Target.LOCAL)
+        else:
+            valid = ", ".join(sorted(self.envs)) or "(none)"
+            raise SkaalConfigError(
+                f"environment {env!r} not declared on app {self.name!r}. "
+                f"Defined: {valid}. Declare it with app.env({env!r}, target=..., ...)."
+            )
         resolved_lock = lock if lock is not None else LoadedLockFile.load(lock_path)
         return build_plan(self.blueprint(), environment, resolved_lock)
+
+    # ── Environments ───────────────────────────────────────────────────────
+
+    @property
+    def envs(self) -> dict[str, Environment]:
+        """Environments declared in Python via `app.env(...)` (ADR 043 §4).
+
+        Lazily-initialised dict keyed by environment name. The CLI's
+        `--env <name>` flag resolves into this mapping; local-only flows
+        may still synthesize a minimal `local` env when no declaration exists.
+        """
+        if not hasattr(self, "_envs"):
+            self._envs: dict[str, Environment] = {}
+        return self._envs
+
+    def env(self, name: str, **kwargs: Any) -> Environment:
+        """Declare an environment for this app (ADR 043 §4.1).
+
+        Constructs an `Environment` with `name=name` and the supplied
+        kwargs, stores it under `app.envs[name]`, and returns it. The
+        IDE sees every typed sub-field on `Environment` so users get
+        autocomplete on `target=`, `project=`, `region=`, `aws=`,
+        `gcp=`, `overrides=`, `identities=`.
+
+        Example:
+
+            app.env("prod",
+                target="aws",
+                project="acme",
+                region="us-east-1",
+            )
+
+        Re-declaring the same name raises `ValueError`; use
+        `app.envs[name] = Environment(...)` to overwrite deliberately.
+        """
+        from skaal.binding import Environment as _Environment
+
+        if name in self.envs:
+            raise ValueError(
+                f"Environment {name!r} already declared on app {self.name!r}. "
+                "Assign directly via app.envs[name] = ... to overwrite."
+            )
+        environment = _Environment(name=name, **kwargs)
+        self.envs[name] = environment
+        return environment
 
     # ── Introspection ──────────────────────────────────────────────────────
 

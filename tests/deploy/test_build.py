@@ -7,14 +7,13 @@ from pathlib import Path
 import pytest
 
 from skaal import App, Store
-from skaal.binding.model import Environment, LockFile, Target
 from skaal.deploy import AppSpec, BuildManifest, build_artefacts
 from skaal.errors import BuildError
-from skaal.inference.model import ResourceKind
+from skaal.resources import Environment, LockFile, ResourceKind, Target
 
 
 def _bound_for(app: App, *, env: Environment | None = None):
-    env = env or Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = env or Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     return app.plan(env, lock=LockFile()), env
 
 
@@ -51,8 +50,8 @@ def test_build_artefacts_writes_dockerfile_handler_bootstrap_pyproject(
         assert body, f"{name} is empty"
 
     dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
-    assert "python:3.11" in dockerfile
-    assert "uv pip install" in dockerfile
+    assert "ghcr.io/elouen-ginat/skaal/runtime-aws-py311:0.4.0" in dockerfile
+    assert "uv pip install" not in dockerfile
     assert "SKAAL_APP=svc" in dockerfile
 
 
@@ -77,7 +76,7 @@ def test_build_artefacts_round_trips_manifest_through_pydantic(tmp_path: Path) -
     assert entry.kind is ResourceKind.FUNCTION
     assert "predict" in entry.id
     assert entry.external is False
-    assert entry.slug.startswith("predict-")
+    assert entry.slug == "functions-lambda"
 
 
 def test_build_artefacts_skips_storage_resources(tmp_path: Path) -> None:
@@ -222,7 +221,7 @@ def test_build_artefacts_uses_default_out_dir(
 
 
 def test_build_artefacts_resource_slug_is_filesystem_safe(tmp_path: Path) -> None:
-    """Slugs strip module dots and add a short hash to disambiguate."""
+    """Shared function artefacts use a stable filesystem-safe group slug."""
     app = App("svc")
 
     @app.expose()
@@ -233,10 +232,7 @@ def test_build_artefacts_resource_slug_is_filesystem_safe(tmp_path: Path) -> Non
     out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path)
     subdirs = [p.name for p in out.iterdir() if p.is_dir()]
     slug = subdirs[0]
-    assert slug.startswith("greet-")
-    suffix = slug.rsplit("-", 1)[-1]
-    assert len(suffix) == 8
-    assert all(c in "0123456789abcdef" for c in suffix)
+    assert slug == "functions-lambda"
 
 
 def test_build_artefacts_uses_app_spec_top_package_in_dockerfile(
@@ -255,3 +251,83 @@ def test_build_artefacts_uses_app_spec_top_package_in_dockerfile(
     resource_dir = next(p for p in out.iterdir() if p.is_dir())
     dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY my_corp" in dockerfile
+
+
+def test_build_artefacts_groups_function_artefacts_by_backend(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    @app.expose()
+    async def farewell(name: str) -> dict[str, str]:
+        return {"bye": name}
+
+    bound, env = _bound_for(app)
+    out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path)
+
+    subdirs = sorted(p.name for p in out.iterdir() if p.is_dir())
+    assert subdirs == ["functions-lambda"]
+
+    manifest = _read_manifest(out)
+    assert len(manifest.resources) == 2
+    assert {entry.slug for entry in manifest.resources} == {"functions-lambda"}
+    handler = (out / "functions-lambda" / "handler.py").read_text(encoding="utf-8")
+    assert 'os.environ.get("SKAAL_RESOURCE_BARE_NAME", "")' in handler
+
+
+def test_build_artefacts_dev_mode_keeps_slow_install_path(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    bound, env = _bound_for(app)
+    out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path, dev=True)
+
+    resource_dir = next(p for p in out.iterdir() if p.is_dir())
+    dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "public.ecr.aws/lambda/python:3.11" in dockerfile
+    assert "uv pip install" in dockerfile
+    assert "COPY _skaal_src ./_skaal_src" in dockerfile
+
+
+def test_build_artefacts_custom_requirements_fall_back_to_install_path(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    bound, env = _bound_for(app)
+    out = build_artefacts(
+        bound,
+        env,
+        _spec_for(app),
+        out_dir=tmp_path,
+        requirements=["skaal[runtime,aws]", "httpx>=0.27"],
+    )
+
+    resource_dir = next(p for p in out.iterdir() if p.is_dir())
+    dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "public.ecr.aws/lambda/python:3.11" in dockerfile
+    assert "uv pip install" in dockerfile
+
+
+def test_build_artefacts_gcp_uses_published_runtime_base_image(tmp_path: Path) -> None:
+    app = App("svc")
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    env = Environment(project="test", name="prod", target=Target.GCP, region="us-central1")
+    bound, _ = _bound_for(app, env=env)
+    out = build_artefacts(bound, env, _spec_for(app), out_dir=tmp_path)
+
+    resource_dir = next(p for p in out.iterdir() if p.is_dir())
+    dockerfile = (resource_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "ghcr.io/elouen-ginat/skaal/runtime-gcp-py311-serve:0.4.0" in dockerfile
+    assert "uv pip install" not in dockerfile

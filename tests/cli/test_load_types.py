@@ -59,7 +59,7 @@ def test_app_spec_is_hashable_and_frozen() -> None:
 
 def test_loaded_plan_carries_bound_and_env() -> None:
     """Constructing a `LoadedPlan` shape works without going through `load_plan`."""
-    from skaal.binding.model import Environment, LockFile, Target
+    from skaal.resources import Environment, LockFile, Target
 
     app = App("svc")
     env = Environment(name="local", target=Target.LOCAL)

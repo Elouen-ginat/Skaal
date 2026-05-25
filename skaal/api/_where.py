@@ -7,16 +7,17 @@ provider resource types without patching Skaal itself.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
-from skaal.binding.model import Environment, Plan, PlannedResource, Target
+from skaal._optional import optional_import
 from skaal.deploy import get_target
 from skaal.deploy._protocol import ConsoleUrlResolver
-from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.inference.model import ResourceKind
+from skaal.errors import SkaalDeployError
+from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 
 if TYPE_CHECKING:
     from skaal.deploy._protocol import DeployTarget
@@ -31,14 +32,14 @@ _RESOURCE_TYPE_PREFERENCES: dict[Target, dict[ResourceKind, tuple[str, ...]]] = 
 class Location:
     """One resolved deployed-resource location."""
 
-    resource: PlannedResource
+    resource: BoundResource
     stack_name: str
     provider_type: str
     console_url: str
     physical_id: str | None
 
 
-def resolve_where(resource_id: str, bound: Plan, env: Environment) -> Location:
+def resolve_where(resource_id: str, bound: BoundPlan, env: Environment) -> Location:
     """Resolve `resource_id` to its cloud-console URL.
 
     Args:
@@ -72,11 +73,11 @@ def resolve_where(resource_id: str, bound: Plan, env: Environment) -> Location:
     )
 
 
-def _bound_resource(resource_id: str, bound: Plan) -> PlannedResource:
+def _bound_resource(resource_id: str, bound: BoundPlan) -> BoundResource:
     for resource in bound.resources:
-        if resource.inferred.id == resource_id:
+        if resource.resource.id == resource_id:
             return resource
-    known_ids = ", ".join([resource.inferred.id for resource in bound.resources[:5]])
+    known_ids = ", ".join([resource.resource.id for resource in bound.resources[:5]])
     suffix = ", ..." if len(bound.resources) > 5 else ""
     raise ValueError(
         f"Could not resolve {resource_id!r} to a known resource id. "
@@ -84,7 +85,7 @@ def _bound_resource(resource_id: str, bound: Plan) -> PlannedResource:
     )
 
 
-def _stack_name(bound: Plan, env: Environment) -> str:
+def _stack_name(bound: BoundPlan, env: Environment) -> str:
     try:
         target = get_target(env.target)
     except Exception:
@@ -92,14 +93,8 @@ def _stack_name(bound: Plan, env: Environment) -> str:
     return target.stack_name(bound, env)
 
 
-def _load_stack_deployment(bound: Plan, env: Environment, *, stack_name: str) -> StackMapping:
-    try:
-        from pulumi import automation as auto
-    except ImportError as exc:
-        raise MissingExtraError(
-            "`skaal where` requires the Pulumi SDKs. Install them with "
-            "`pip install 'skaal[deploy,aws]'`."
-        ) from exc
+def _load_stack_deployment(bound: BoundPlan, env: Environment, *, stack_name: str) -> StackMapping:
+    auto = optional_import("pulumi.automation", extra="deploy", feature="`skaal where`")
 
     project_name = bound.app or "skaal"
     try:
@@ -123,7 +118,7 @@ def _load_stack_deployment(bound: Plan, env: Environment, *, stack_name: str) ->
 
 
 def _select_deployed_resource(
-    resource: PlannedResource,
+    resource: BoundResource,
     deployment: StackMapping,
     *,
     target: Target,
@@ -132,16 +127,16 @@ def _select_deployed_resource(
     candidates = [
         state
         for state in resources
-        if _skaal_resource_id(state) == resource.inferred.id
+        if _skaal_resource_id(state) == resource.resource.id
         and _field(state, "type") not in {"pulumi:pulumi:Stack"}
     ]
     if not candidates:
         raise ValueError(
             f"Pulumi stack state does not contain a deployed resource tagged with "
-            f"`skaal:resource_id={resource.inferred.id}`."
+            f"`skaal:resource_id={resource.resource.id}`."
         )
 
-    preferred = _resource_type_preferences(target).get(resource.inferred.kind, ())
+    preferred = _resource_type_preferences(target).get(resource.resource.kind, ())
     for preferred_type in preferred:
         for state in candidates:
             if _field(state, "type") == preferred_type:
@@ -258,7 +253,8 @@ def _console_url_resolvers(target: Target) -> dict[str, ConsoleUrlResolver]:
     resolvers.update(_builtin_console_url_resolvers(target))
     target_impl = _get_deploy_target_safely(target)
     if target_impl is not None:
-        resolvers.update(target_impl.where_console_url_resolvers())
+        with contextlib.suppress(ImportError):
+            resolvers.update(target_impl.where_console_url_resolvers())
     with _WHERE_LOCK:
         resolvers.update(_CONSOLE_URLS.get(target, {}))
     return resolvers
@@ -266,10 +262,19 @@ def _console_url_resolvers(target: Target) -> dict[str, ConsoleUrlResolver]:
 
 def _resource_type_preferences(target: Target) -> dict[ResourceKind, tuple[str, ...]]:
     _ensure_plugins_loaded()
-    preferences: dict[ResourceKind, tuple[str, ...]] = {}
+    preferences = _builtin_resource_type_preferences(target)
     target_impl = _get_deploy_target_safely(target)
+    target_preferences: Mapping[ResourceKind, tuple[str, ...]] = {}
     if target_impl is not None:
-        preferences.update(target_impl.where_resource_type_preferences())
+        with contextlib.suppress(ImportError):
+            target_preferences = cast(
+                Mapping[ResourceKind, tuple[str, ...]],
+                target_impl.where_resource_type_preferences(),
+            )
+    for kind, target_preference in target_preferences.items():
+        current = preferences.get(kind, ())
+        merged = [*target_preference, *current]
+        preferences[kind] = tuple(dict.fromkeys(merged))
     with _WHERE_LOCK:
         for kind, overlay in _RESOURCE_TYPE_PREFERENCES.get(target, {}).items():
             current = preferences.get(kind, ())
@@ -305,12 +310,35 @@ def _builtin_console_url_resolvers(target: Target) -> dict[str, ConsoleUrlResolv
     not depend on optional deployment dependencies.
     """
     if target is not Target.AWS:
-        return {}
+        if target is not Target.GCP:
+            return {}
+        try:
+            from skaal.deploy.gcp._where import GCP_CONSOLE_URLS
+        except ImportError:
+            return {}
+        return dict(GCP_CONSOLE_URLS)
     try:
         from skaal.deploy.aws._where import AWS_CONSOLE_URLS
     except ImportError:
         return {}
     return dict(AWS_CONSOLE_URLS)
+
+
+def _builtin_resource_type_preferences(target: Target) -> dict[ResourceKind, tuple[str, ...]]:
+    """Return built-in `where` type preferences without importing optional synths."""
+    if target is Target.AWS:
+        try:
+            from skaal.deploy.aws._where import AWS_RESOURCE_TYPE_PREFERENCES
+        except ImportError:
+            return {}
+        return dict(AWS_RESOURCE_TYPE_PREFERENCES)
+    if target is Target.GCP:
+        try:
+            from skaal.deploy.gcp._where import GCP_RESOURCE_TYPE_PREFERENCES
+        except ImportError:
+            return {}
+        return dict(GCP_RESOURCE_TYPE_PREFERENCES)
+    return {}
 
 
 def _ensure_plugins_loaded() -> None:

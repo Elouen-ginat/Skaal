@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from skaal.binding.model import LockEntry, LockFile
 from skaal.cli._load import load_app, load_plan
 from skaal.cli.main import app
+from skaal.resources import LockEntry, LockFile
 
 runner = CliRunner()
 
@@ -29,6 +29,36 @@ def _make_fixture_app_source(app_name: str = "plan-fixture") -> str:
         @app.storage()
         class Sessions(Store[dict]):
             pass
+
+
+        app.env("local", target="local")
+        app.env("dev", target="local", region="eu-west-1")
+        """
+    )
+
+
+def _make_warning_fixture_app_source() -> str:
+    return textwrap.dedent(
+        """
+        from typing import Any
+
+        from skaal import App, Store
+
+
+        app = App("plan-warning-fixture")
+
+
+        @app.storage()
+        class Sessions(Store[dict[str, Any]]):
+            pass
+
+
+        @app.expose()
+        async def login() -> None:
+            await Sessions.native()  # type: ignore[misc]
+
+
+        app.env("local", target="local")
         """
     )
 
@@ -44,6 +74,19 @@ def fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     sys.modules.pop("plan_fixture_pkg", None)
     sys.modules.pop("plan_fixture_pkg.app", None)
     return "plan_fixture_pkg.app:app"
+
+
+@pytest.fixture
+def warning_fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    pkg_dir = tmp_path / "plan_warning_fixture_pkg"
+    pkg_dir.mkdir()
+    (pkg_dir / "__init__.py").write_text("")
+    (pkg_dir / "app.py").write_text(_make_warning_fixture_app_source())
+    monkeypatch.syspath_prepend(str(tmp_path))  # pyright: ignore[reportUnknownMemberType]
+    monkeypatch.chdir(tmp_path)
+    sys.modules.pop("plan_warning_fixture_pkg", None)
+    sys.modules.pop("plan_warning_fixture_pkg.app", None)
+    return "plan_warning_fixture_pkg.app:app"
 
 
 def test_plan_renders_bound_plan_table(fixture_app: str) -> None:
@@ -77,7 +120,7 @@ def test_plan_reports_no_changes_when_lock_matches(fixture_app: str, tmp_path: P
     bound = load_plan(skaal_app, "local").bound
     lock = LockFile(
         entries={
-            ("local", resource.inferred.id): LockEntry(
+            ("local", resource.resource.id): LockEntry(
                 backend=resource.backend,
                 region=resource.region,
                 pinned_at=datetime.now(UTC),
@@ -104,7 +147,7 @@ def test_plan_reports_updates_when_code_changes_after_lock(
     bound = load_plan(skaal_app, "local").bound
     lock = LockFile(
         entries={
-            ("local", resource.inferred.id): LockEntry(
+            ("local", resource.resource.id): LockEntry(
                 backend=resource.backend,
                 region=resource.region,
                 pinned_at=datetime.now(UTC),
@@ -136,6 +179,26 @@ def test_plan_renders_github_markdown(fixture_app: str) -> None:
     assert "- env: `local`" in result.output
 
 
+def test_plan_renders_permission_inference_warnings(warning_fixture_app: str) -> None:
+    result = runner.invoke(app, ["plan", warning_fixture_app])
+
+    assert result.exit_code == 0, result.output
+    assert "permissions" in result.output
+    assert "native client calls" in result.output
+    assert "plan_warning_fixture_pkg.app:login" in result.output
+
+
+def test_plan_renders_permission_inference_warnings_in_markdown(
+    warning_fixture_app: str,
+) -> None:
+    result = runner.invoke(app, ["plan", warning_fixture_app, "--format", "github-markdown"])
+
+    assert result.exit_code == 0, result.output
+    assert "## Permissions" in result.output
+    assert "`plan_warning_fixture_pkg.app:login`" in result.output
+    assert "native client calls" in result.output
+
+
 def test_plan_uses_pyproject_app_and_default_environment(
     fixture_app: str,
     tmp_path: Path,
@@ -151,19 +214,6 @@ def test_plan_uses_pyproject_app_and_default_environment(
         ).lstrip(),
         encoding="utf-8",
     )
-    (tmp_path / "skaal.toml").write_text(
-        textwrap.dedent(
-            """
-            [defaults]
-            target = "local"
-
-            [env.dev]
-            region = "eu-west-1"
-            """
-        ).lstrip(),
-        encoding="utf-8",
-    )
-
     result = runner.invoke(app, ["plan"])
 
     assert result.exit_code == 0, result.output

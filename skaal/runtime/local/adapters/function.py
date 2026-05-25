@@ -4,35 +4,62 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
-from starlette.requests import Request
-from starlette.responses import JSONResponse
-
+from skaal._optional import optional_import
+from skaal.runtime.local._starlette_types import (
+    HttpEndpoint,
+    JSONResponseFactory,
+    RequestLike,
+    ResponseLike,
+    StarletteResponseModule,
+)
 from skaal.runtime.local.middleware import wrap_resilience
 from skaal.types.compute import ResiliencePolicies
 
 if TYPE_CHECKING:
-    from skaal.binding.model import PlannedResource
+    from skaal.resources import BoundResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 
-def register(runtime: LocalRuntime, bound: PlannedResource, target: Any) -> None:
+Handler = Callable[..., object]
+AsyncHandler = Callable[..., Awaitable[object]]
+StreamHandler = Callable[..., AsyncIterator[object]]
+
+
+@runtime_checkable
+class _ModelDumpable(Protocol):
+    def model_dump(self, *, mode: str = "python") -> object: ...
+
+
+def register(runtime: LocalRuntime, bound: BoundResource, target: object | None) -> None:
+    if target is None:
+        return
+    if not callable(target):
+        raise TypeError(f"Expected callable function target for {bound.resource.id!r}.")
+
     if bound.external:
         return
 
-    bare: str = bound.inferred.source.bare_name
+    responses_mod = cast(
+        StarletteResponseModule,
+        optional_import("starlette.responses", extra="serve", feature="local runtime"),
+    )
+    json_response: JSONResponseFactory = responses_mod.JSONResponse
+
+    bare: str = bound.resource.source.bare_name
     qualified: str = f"{runtime.app.name}.{bare}" if runtime.app.name else bare
 
-    underlying: Any = getattr(target, "__wrapped__", target)
+    handler_target: Handler = target
+    underlying: object = getattr(handler_target, "__wrapped__", handler_target)
     if inspect.isasyncgenfunction(underlying):
-        stream_handler: Callable[..., AsyncIterator[Any]] = underlying
+        stream_handler: StreamHandler = cast(StreamHandler, underlying)
         runtime.state.invokable_streams[qualified] = stream_handler
         return
 
-    policies: ResiliencePolicies = bound.inferred.overrides.resilience or ResiliencePolicies()
-    handler: Callable[..., Awaitable[Any]] = _coerce_async(target)
-    wrapped: Callable[..., Awaitable[Any]] = wrap_resilience(
+    policies: ResiliencePolicies = bound.resource.overrides.resilience or ResiliencePolicies()
+    handler: AsyncHandler = _coerce_async(handler_target)
+    wrapped: AsyncHandler = wrap_resilience(
         handler,
         retry=policies.retry,
         circuit_breaker=policies.circuit_breaker,
@@ -44,39 +71,46 @@ def register(runtime: LocalRuntime, bound: PlannedResource, target: Any) -> None
 
     path: str = f"/{bare}"
 
-    async def endpoint(request: Request) -> JSONResponse:
-        payload: Any
+    async def endpoint(request: RequestLike) -> ResponseLike:
+        payload_obj: object
         try:
-            payload = await request.json()
+            payload_obj = cast(object, await request.json())
         except Exception:
-            payload = {}
-        if not isinstance(payload, dict):
-            payload = {"value": payload}
+            payload_obj = {}
+        payload = _coerce_payload(payload_obj)
         try:
-            result: Any = await wrapped(**payload)
+            result = await wrapped(**payload)
         except Exception as exc:
-            return JSONResponse({"error": str(exc)}, status_code=500)
-        return JSONResponse({"result": _to_jsonable(result)})
+            return json_response({"error": str(exc)}, status_code=500)
+        return json_response({"result": _to_jsonable(result)})
 
-    runtime.add_route(path, endpoint, method="POST")
+    typed_endpoint: HttpEndpoint = endpoint
+    runtime.add_route(path, typed_endpoint, method="POST")
 
 
-def _coerce_async(fn: Any) -> Callable[..., Awaitable[Any]]:
+def _coerce_async(fn: Handler) -> AsyncHandler:
     if inspect.iscoroutinefunction(fn):
-        return fn
+        return cast(AsyncHandler, fn)
 
-    wrapped_attr: Any = getattr(fn, "__wrapped__", None)
+    wrapped_attr: object | None = getattr(fn, "__wrapped__", None)
     if wrapped_attr is not None and inspect.iscoroutinefunction(wrapped_attr):
-        return fn
+        return cast(AsyncHandler, fn)
 
-    async def _wrapper(*args: Any, **kwargs: Any) -> Any:
+    async def _wrapper(*args: object, **kwargs: object) -> object:
         return fn(*args, **kwargs)
 
     return _wrapper
 
 
-def _to_jsonable(value: Any) -> Any:
-    model_dump: Callable[..., Any] | None = getattr(value, "model_dump", None)
-    if callable(model_dump):
-        return model_dump(mode="json")
+def _coerce_payload(value: object) -> dict[str, object]:
+    if isinstance(value, dict):
+        raw = cast(dict[object, object], value)
+        if all(isinstance(key, str) for key in raw):
+            return cast(dict[str, object], raw)
+    return {"value": value}
+
+
+def _to_jsonable(value: object) -> object:
+    if isinstance(value, _ModelDumpable):
+        return value.model_dump(mode="json")
     return value

@@ -2,8 +2,8 @@
 
 Used for both `STORE` resources bound to `redis` and `CHANNEL` resources
 bound to `redis-channel`. Configuration tunables live in
-`AwsConfig.redis`; override via
-``[env.<name>.backends.aws.options.redis]`` in `skaal.toml`.
+`AwsEnvConfig.redis`; override them in the typed `aws=` config passed to
+`app.env(...)`.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from skaal.deploy.aws._where import (
     WHERE_FALLBACK,
     elasticache_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class RedisSynth(SynthModule[AwsConfig]):

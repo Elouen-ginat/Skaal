@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from skaal.inference.model import Blueprint, BlueprintResource, ResourceKind
+from skaal.resources import Blueprint, Resource, ResourceKind
 from skaal.stubs.manifest import StubManifest, StubResourceRef
 
 if TYPE_CHECKING:
@@ -240,9 +240,9 @@ def _clean_generated(out_dir: Path) -> None:
 
 def _group_by_kind(
     plan: Blueprint,
-) -> dict[ResourceKind, list[BlueprintResource]]:
+) -> dict[ResourceKind, list[Resource]]:
     """Bucket the plan's resources by their `ResourceKind`."""
-    grouped: dict[ResourceKind, list[BlueprintResource]] = {}
+    grouped: dict[ResourceKind, list[Resource]] = {}
     for res in plan.resources:
         grouped.setdefault(res.kind, []).append(res)
     for bucket in grouped.values():
@@ -275,7 +275,7 @@ def _build_manifest(plan: Blueprint, package_name: str) -> StubManifest:
 
 
 def _render_init(
-    resources_by_kind: dict[ResourceKind, list[BlueprintResource]],
+    resources_by_kind: dict[ResourceKind, list[Resource]],
 ) -> str:
     """Render `__init__.pyi` re-exporting every covered symbol."""
     lines: list[str] = [_STUB_HEADER.rstrip("\n"), ""]
@@ -299,7 +299,7 @@ def _render_init(
     return "\n".join(lines)
 
 
-def _render_kind(kind: ResourceKind, resources: list[BlueprintResource]) -> str:
+def _render_kind(kind: ResourceKind, resources: list[Resource]) -> str:
     """Render the `.pyi` body for one resource kind."""
     body = [_STUB_HEADER.rstrip("\n"), ""]
     imports = _imports_for(kind, resources)
@@ -312,7 +312,7 @@ def _render_kind(kind: ResourceKind, resources: list[BlueprintResource]) -> str:
     return "\n".join(body).rstrip() + "\n"
 
 
-def _imports_for(kind: ResourceKind, resources: list[BlueprintResource]) -> list[str]:
+def _imports_for(kind: ResourceKind, resources: list[Resource]) -> list[str]:
     """Compute the `from skaal import …` line for a kind's stub file."""
     if kind is ResourceKind.STORE:
         return ["from skaal import Store"]
@@ -327,7 +327,7 @@ def _imports_for(kind: ResourceKind, resources: list[BlueprintResource]) -> list
     return []
 
 
-def _local_symbol(res: BlueprintResource) -> str:
+def _local_symbol(res: Resource) -> str:
     """Return the public name a stub consumer imports the resource as.
 
     For most resources this is `qualname`'s last segment. Free functions
@@ -337,7 +337,7 @@ def _local_symbol(res: BlueprintResource) -> str:
     return res.source.qualname.rpartition(".")[-1]
 
 
-def _render_resource(kind: ResourceKind, res: BlueprintResource) -> str:
+def _render_resource(kind: ResourceKind, res: Resource) -> str:
     name = _local_symbol(res)
     if kind is ResourceKind.STORE:
         return f"class {name}(Store): ..."
@@ -352,7 +352,7 @@ def _render_resource(kind: ResourceKind, res: BlueprintResource) -> str:
     return f"# unsupported kind: {kind.value}"
 
 
-def _render_function(res: BlueprintResource, name: str) -> str:
+def _render_function(res: Resource, name: str) -> str:
     """Render a `def name(...) -> Any: ...` line for an inferred function.
 
     The signature is recovered via `inspect.signature` against the live
@@ -371,7 +371,7 @@ def _render_function(res: BlueprintResource, name: str) -> str:
     return f"def {name}{sig}: ..."
 
 
-def _resolve_callable(res: BlueprintResource) -> object | None:
+def _resolve_callable(res: Resource) -> object | None:
     """Best-effort live-import of the callable behind a `FUNCTION` resource."""
     try:
         module = importlib.import_module(res.source.module)

@@ -6,10 +6,10 @@ import typer
 from rich.console import Console
 
 from skaal.api import SourceMatch, resolve_trace
-from skaal.binding.model import Plan
 from skaal.cli._errors import cli_error_boundary
 from skaal.cli._load import load_app, load_plan
 from skaal.cli._params import Argument, Option
+from skaal.resources import BoundPlan
 
 app = typer.Typer(
     help="Resolve a resource id or log line back to the declaring source location.",
@@ -36,7 +36,7 @@ def trace(
         "--env",
         "-e",
         help=(
-            "Environment name from `skaal.toml`. When omitted, falls back to "
+            "Environment name declared with `app.env(...)`. When omitted, falls back to "
             "`[tool.skaal].default_environment` / `SKAAL_DEFAULT_ENVIRONMENT`, then `local`."
         ),
     ),
@@ -47,7 +47,7 @@ def trace(
     _render(hit, bound)
 
 
-def _resolve(needle: str, bound: Plan) -> SourceMatch:
+def _resolve(needle: str, bound: BoundPlan) -> SourceMatch:
     """Resolve `needle` against the current bound plan."""
     try:
         return resolve_trace(needle, bound)
@@ -55,19 +55,19 @@ def _resolve(needle: str, bound: Plan) -> SourceMatch:
         raise typer.BadParameter(str(exc)) from exc
 
 
-def _render(hit: SourceMatch, bound: Plan) -> None:
+def _render(hit: SourceMatch, bound: BoundPlan) -> None:
     """Render `hit` to the terminal."""
-    source = hit.resource.inferred.source
+    source = hit.resource.resource.source
     console = Console()
     console.print(
         f"[bold]{bound.app}[/bold] / env=[cyan]{bound.environment}[/cyan]  "
-        f"resource=[magenta]{hit.resource.inferred.id}[/magenta]"
+        f"resource=[magenta]{hit.resource.resource.id}[/magenta]"
     )
     console.print(f"matched  [dim]{hit.matched_text}[/dim]")
     console.print(f"source   [cyan]{source.file}:{source.line}[/cyan]")
     console.print(f"symbol   [green]{source.module}:{source.qualname}[/green]")
     console.print(
         "bound    "
-        f"{hit.resource.inferred.kind.value} / {hit.resource.backend} / "
+        f"{hit.resource.resource.kind.value} / {hit.resource.backend} / "
         f"{hit.resource.region or '-'}"
     )

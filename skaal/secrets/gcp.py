@@ -12,7 +12,8 @@ import logging
 import os
 from typing import cast
 
-from skaal.errors import SecretMissingError, require_extra
+from skaal._optional import optional_import
+from skaal.errors import SecretMissingError
 from skaal.types.secret import (
     GcpSecretManagerClient,
     ResolvedSecret,
@@ -50,11 +51,6 @@ class GcpSecretManagerResolver:
     def __init__(self) -> None:
         self._client: GcpSecretManagerClient | None = None
 
-    @require_extra(
-        "secrets-gcp",
-        ["google.cloud.secretmanager"],
-        feature="GCP Secret Manager",
-    )
     async def resolve(self, spec: SecretSpec) -> ResolvedSecret:
         try:
             path = _normalise_path(spec.source)
@@ -63,7 +59,11 @@ class GcpSecretManagerResolver:
                 raise
             return ResolvedSecret(name=spec.name, value=None, provider=self.provider)
 
-        from google.cloud import secretmanager
+        secretmanager = optional_import(
+            "google.cloud.secretmanager",
+            extra="secrets-gcp",
+            feature="GCP Secret Manager",
+        )
 
         if self._client is None:
             self._client = cast(

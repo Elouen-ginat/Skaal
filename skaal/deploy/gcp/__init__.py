@@ -21,12 +21,26 @@ from threading import Lock
 from typing import TYPE_CHECKING
 
 from skaal.deploy._registry import register_target
-from skaal.deploy.gcp._config import GcpConfig
+from skaal.deploy.gcp._config import (
+    ArtifactRegistryConfig,
+    BigQueryConfig,
+    CloudRunAsgiConfig,
+    CloudRunConfig,
+    CloudRunJobConfig,
+    CloudSchedulerConfig,
+    CloudTasksConfig,
+    FirestoreConfig,
+    GcpConfig,
+    GcpEnvConfig,
+    GcsConfig,
+    PostgresConfig,
+    PubsubConfig,
+)
 from skaal.deploy.gcp._target import GcpTarget
 
 if TYPE_CHECKING:
     from skaal.deploy._protocol import ConsoleUrlResolver, SynthFn
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import ResourceKind
 
 _SYNTH_PATHS: tuple[tuple[str, str], ...] = (
     ("skaal.deploy.gcp.bigquery", "BigQuerySynth"),
@@ -81,4 +95,20 @@ TARGET = _LazyGcpTarget()
 register_target(TARGET)
 
 
-__all__ = ["TARGET", "GcpConfig", "GcpTarget"]
+__all__ = [
+    "TARGET",
+    "ArtifactRegistryConfig",
+    "BigQueryConfig",
+    "CloudRunAsgiConfig",
+    "CloudRunConfig",
+    "CloudRunJobConfig",
+    "CloudSchedulerConfig",
+    "CloudTasksConfig",
+    "FirestoreConfig",
+    "GcpConfig",
+    "GcpEnvConfig",
+    "GcpTarget",
+    "GcsConfig",
+    "PostgresConfig",
+    "PubsubConfig",
+]

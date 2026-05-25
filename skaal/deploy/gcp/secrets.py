@@ -1,7 +1,7 @@
 """Secret Manager synth — one `gcp.secretmanager.Secret` per `SECRET`.
 
-Configuration tunables live in `GcpConfig.secrets`; override via
-``[env.<name>.backends.gcp.options.secrets]`` in `skaal.toml`.
+Configuration tunables live in `GcpEnvConfig.secrets`; override them in
+the typed `gcp=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from skaal.deploy.gcp._where import (
     WHERE_PRIMARY,
     secret_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class SecretManagerSynth(SynthModule[GcpConfig]):

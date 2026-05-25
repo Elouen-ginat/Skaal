@@ -7,25 +7,25 @@ from datetime import UTC, datetime
 import pytest
 
 from skaal.binding import plan
-from skaal.binding.model import (
+from skaal.errors import (
+    BackendKindMismatch,
+    BackendNotAvailableForTarget,
+    DeferredEnvOptionResolutionError,
+    TypePinViolation,
+    UnknownBackendError,
+)
+from skaal.resources import (
+    Blueprint,
     Environment,
     EnvOverride,
     LockEntry,
     LockFile,
-    Target,
-)
-from skaal.errors import (
-    BackendKindMismatch,
-    BackendNotAvailableForTarget,
-    TypePinViolation,
-    UnknownBackendError,
-)
-from skaal.inference.model import (
-    Blueprint,
-    BlueprintResource,
     Overrides,
+    Resource,
     ResourceKind,
     SourceLocation,
+    Target,
+    secret,
 )
 
 
@@ -34,9 +34,9 @@ def _resource(
     *,
     kind: ResourceKind = ResourceKind.STORE,
     pinned_backend: str | None = None,
-) -> BlueprintResource:
+) -> Resource:
     overrides = Overrides(backend=pinned_backend) if pinned_backend is not None else Overrides()
-    return BlueprintResource(
+    return Resource(
         id=rid,
         kind=kind,
         source=SourceLocation(
@@ -46,11 +46,13 @@ def _resource(
     )
 
 
-def _blueprint(*resources: BlueprintResource) -> Blueprint:
+def _blueprint(*resources: Resource) -> Blueprint:
     return Blueprint(app="acme", resources=resources, edges=(), fingerprint="x")
 
 
 def _env(name: str, target: Target, **kwargs: object) -> Environment:
+    if target is not Target.LOCAL and "project" not in kwargs:
+        kwargs["project"] = "test"
     return Environment(name=name, target=target, **kwargs)  # type: ignore[arg-type]
 
 
@@ -157,6 +159,23 @@ def test_unknown_backend_in_env_override_raises() -> None:
         plan(_blueprint(res), env, LockFile())
 
 
+def test_deferred_secret_env_override_option_fails_fast() -> None:
+    res = _resource()
+    env = _env(
+        "local",
+        Target.LOCAL,
+        overrides={
+            res.id: EnvOverride(
+                backend="redis",
+                options={"url": secret("env", "REDIS_URL")},
+            )
+        },
+    )
+
+    with pytest.raises(DeferredEnvOptionResolutionError, match="env override options"):
+        plan(_blueprint(res), env, LockFile())
+
+
 def test_bind_carries_edges_through_unchanged() -> None:
     current_blueprint = _blueprint(_resource())
     bound = plan(current_blueprint, _env("local", Target.LOCAL), LockFile())
@@ -169,15 +188,28 @@ def test_bind_propagates_env_region_to_unpinned_resources() -> None:
     assert bound.resources[0].region == "eu-west-1"
 
 
-def test_bind_attaches_backend_config_when_env_supplies_it() -> None:
-    from skaal.binding.model import BackendConfig
+def test_bind_enriches_options_for_bigquery_from_env_gcp_config() -> None:
+    """The bind layer copies env.gcp.bigquery.dataset/location/project into
+    `BoundResource.options` so the local BigQuery runtime adapter can
+    read its pins without re-touching the env."""
+    from skaal.backends.tokens import BigQuery
+    from skaal.deploy.gcp import BigQueryConfig, GcpEnvConfig
 
-    res = _resource()
+    res = _resource(
+        "acme.sales:Sale",
+        kind=ResourceKind.RELATIONAL,
+        pinned_backend=BigQuery.name,
+    )
     env = _env(
         "local",
         Target.LOCAL,
-        backends={"sqlite": BackendConfig(options={"path": "./data.db"})},
+        project="acme-sandbox",
+        gcp=GcpEnvConfig(
+            bigquery=BigQueryConfig(dataset="sales_local", location="EU"),
+        ),
     )
     bound = plan(_blueprint(res), env, LockFile())
-    assert bound.resources[0].backend_config is not None
-    assert bound.resources[0].backend_config.options == {"path": "./data.db"}
+    options = bound.resources[0].options
+    assert options["project"] == "acme-sandbox"
+    assert options["dataset"] == "sales_local"
+    assert options["location"] == "EU"

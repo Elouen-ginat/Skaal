@@ -26,12 +26,11 @@ import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from skaal.binding.model import Environment, Plan, PlannedResource
 from skaal.deploy._protocol import SynthContext, SynthResult, TargetConfig
 from skaal.deploy._registry import get_target
 from skaal.deploy.build import _slug_for as _slug_for_resource
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.inference.model import ResourceKind
+from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind
 
 PulumiProgram = Callable[[], None]
 
@@ -56,7 +55,7 @@ _COMPUTE_KINDS: frozenset[ResourceKind] = frozenset(
 )
 
 
-def pulumi_program_for(bound: Plan, env: Environment, build_dir: Path) -> PulumiProgram:
+def pulumi_program_for(bound: BoundPlan, env: Environment, build_dir: Path) -> PulumiProgram:
     """Return a parameterless Pulumi program callable for `bound`.
 
     Args:
@@ -82,14 +81,17 @@ def pulumi_program_for(bound: Plan, env: Environment, build_dir: Path) -> Pulumi
     return program
 
 
-def synthesize_stack(bound: Plan, env: Environment, build_dir: Path) -> dict[str, SynthResult]:
+def synthesize_stack(bound: BoundPlan, env: Environment, build_dir: Path) -> dict[str, SynthResult]:
     """Walk `bound.resources` and dispatch each through `env.target`'s synths.
 
-    Storage kinds synthesize before compute kinds so each compute synth
-    sees its upstream storage peers via `ctx.peers`. Externals are
-    skipped: their connection details come from
-    `env.backends[external_name]` and the runtime adapter reads them at
-    warm-up.
+    When `bound.edges` is populated, resources synthesize in topological
+    levels derived from those dependencies. Edge direction follows the
+    resource-graph model: `source_id` depends on `target_id`, so targets
+    synthesize before their sources. When the plan has no edges yet, the
+    driver falls back to the historical storage-first / compute-second
+    ordering so current Phase 2 plans keep working. Externals are
+    skipped: they are user-supplied connections identified by
+    `external_name`, not resources Skaal provisions itself.
 
     Returns:
         Mapping of resource id → `SynthResult` for every resource that
@@ -102,44 +104,109 @@ def synthesize_stack(bound: Plan, env: Environment, build_dir: Path) -> dict[str
     target = get_target(env.target)
     target_config = target.config_for(env)
     peers: dict[str, SynthResult] = {}
+    synthesis_state: dict[str, object] = {}
 
-    _synthesise_pass(bound, env, build_dir, peers, target_config, kinds=_STORAGE_KINDS)
-    _synthesise_pass(bound, env, build_dir, peers, target_config, kinds=_COMPUTE_KINDS)
+    for level in _synthesis_levels(bound):
+        _synthesise_level(
+            bound,
+            env,
+            build_dir,
+            peers,
+            synthesis_state,
+            target_config,
+            level=level,
+        )
 
     return peers
 
 
-def _synthesise_pass(
-    bound: Plan,
+def _synthesise_level(
+    bound: BoundPlan,
     env: Environment,
     build_dir: Path,
     peers: dict[str, SynthResult],
+    state: dict[str, object],
     config: TargetConfig,
     *,
-    kinds: frozenset[ResourceKind],
+    level: tuple[BoundResource, ...],
 ) -> None:
     target = get_target(env.target)
-    for resource in bound.resources:
-        if resource.external or resource.inferred.kind not in kinds:
-            continue
+    for resource in level:
         synth_fn = target.lookup_synth(resource.backend)
         if synth_fn is None:
             raise SkaalDeployError(
                 f"Target {env.target.value!r} has no synth registered for "
                 f"backend {resource.backend!r} (resource "
-                f"{resource.inferred.id!r}). Registered backends: "
+                f"{resource.resource.id!r}). Registered backends: "
                 f"{', '.join(sorted(target.supported_backends())) or '(none)'}."
             )
-        ctx = _context_for(bound, resource, env, build_dir, peers, config)
+        ctx = _context_for(bound, resource, env, build_dir, peers, state, config)
         peers[ctx.resource_id] = synth_fn(ctx)
 
 
+def _synthesis_levels(bound: BoundPlan) -> tuple[tuple[BoundResource, ...], ...]:
+    resources = tuple(resource for resource in bound.resources if not resource.external)
+    if not bound.edges:
+        return _fallback_levels(resources)
+
+    resources_by_id = {resource.resource.id: resource for resource in resources}
+    all_resources_by_id = {resource.resource.id: resource for resource in bound.resources}
+    pending = dict.fromkeys(resources_by_id, 0)
+    dependents: dict[str, list[str]] = {resource_id: [] for resource_id in resources_by_id}
+
+    for edge in bound.edges:
+        source = all_resources_by_id.get(edge.source_id)
+        if source is None:
+            raise SkaalDeployError(
+                f"BoundPlan edge references unknown source resource {edge.source_id!r}."
+            )
+        target = all_resources_by_id.get(edge.target_id)
+        if target is None:
+            raise SkaalDeployError(
+                f"BoundPlan edge references unknown target resource {edge.target_id!r}."
+            )
+        if source.external or target.external:
+            continue
+        pending[source.resource.id] += 1
+        dependents[target.resource.id].append(source.resource.id)
+
+    remaining = set(resources_by_id)
+    levels: list[tuple[BoundResource, ...]] = []
+    while remaining:
+        ready = tuple(
+            resource
+            for resource in resources
+            if resource.resource.id in remaining and pending[resource.resource.id] == 0
+        )
+        if not ready:
+            cycle = ", ".join(sorted(remaining))
+            raise SkaalDeployError(
+                f"BoundPlan edges contain a dependency cycle between deployable resources: {cycle}."
+            )
+        levels.append(ready)
+        for resource in ready:
+            remaining.remove(resource.resource.id)
+            for dependent_id in dependents[resource.resource.id]:
+                pending[dependent_id] -= 1
+
+    return tuple(levels)
+
+
+def _fallback_levels(
+    resources: tuple[BoundResource, ...],
+) -> tuple[tuple[BoundResource, ...], ...]:
+    storage = tuple(resource for resource in resources if resource.resource.kind in _STORAGE_KINDS)
+    compute = tuple(resource for resource in resources if resource.resource.kind in _COMPUTE_KINDS)
+    return tuple(level for level in (storage, compute) if level)
+
+
 def _context_for(
-    bound: Plan,
-    resource: PlannedResource,
+    bound: BoundPlan,
+    resource: BoundResource,
     env: Environment,
     build_dir: Path,
     peers: Mapping[str, SynthResult],
+    state: dict[str, object],
     config: TargetConfig,
 ) -> SynthContext[TargetConfig]:
     return SynthContext(
@@ -149,6 +216,7 @@ def _context_for(
         build_dir=build_dir,
         resource_slug=_slug_for_resource(resource),
         peers=peers,
+        state=state,
         config=config,
     )
 
@@ -189,7 +257,7 @@ def _require_extras(extras: tuple[str, ...]) -> None:
         )
 
 
-def _export_stack_outputs(bound: Plan, results: Mapping[str, SynthResult]) -> None:
+def _export_stack_outputs(bound: BoundPlan, results: Mapping[str, SynthResult]) -> None:
     """Export any user-facing stack outputs advertised by synth results."""
     import pulumi
 
@@ -197,7 +265,7 @@ def _export_stack_outputs(bound: Plan, results: Mapping[str, SynthResult]) -> No
     key_counts: dict[str, int] = {}
 
     for resource in bound.resources:
-        result = results.get(resource.inferred.id)
+        result = results.get(resource.resource.id)
         if result is None:
             continue
         slug = _normalize_output_key(_slug_for_resource(resource))
@@ -214,7 +282,7 @@ def _export_stack_outputs(bound: Plan, results: Mapping[str, SynthResult]) -> No
 
     if any(count == 1 for count in key_counts.values()):
         for resource in bound.resources:
-            result = results.get(resource.inferred.id)
+            result = results.get(resource.resource.id)
             if result is None:
                 continue
             for key, value in result.outputs.items():

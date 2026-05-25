@@ -7,6 +7,7 @@ import json
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, cast
 
+from skaal._optional import optional_import
 from skaal.backends._native_types import RedisNativeClient, SqsClientProtocol
 
 if TYPE_CHECKING:
@@ -15,8 +16,7 @@ if TYPE_CHECKING:
 else:
 
     def _sqs_client(region: str | None) -> SqsClientProtocol:
-        import boto3
-
+        boto3 = optional_import("boto3", extra="aws", feature="SQS channel")
         return cast(SqsClientProtocol, boto3.client("sqs", region_name=region))
 
 
@@ -43,7 +43,7 @@ class RedisStreamChannel:
         return f"skaal:ch:{self.namespace}:{topic}"
 
     async def connect(self) -> None:
-        import redis.asyncio as aioredis
+        aioredis = optional_import("redis.asyncio", extra="redis", feature="Redis stream channel")
 
         self._client = aioredis.from_url(  # type: ignore[no-untyped-call]
             self.url, decode_responses=True

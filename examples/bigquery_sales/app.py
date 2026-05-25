@@ -6,20 +6,17 @@ Demonstrates a pinned analytics-relational primitive whose backend is
 
 Run locally against real BigQuery::
 
-    # Configure dataset in `examples/bigquery_sales/skaal.toml`:
-    [env.local]
-    target = "local"
-    [env.local.backends.bigquery]
-    project = "acme-dev"
-    dataset = "alice_sandbox"
-
     export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
-    skaal run examples.bigquery_sales:app
+    skaal run examples.bigquery_sales:app --env local
 
 Deploy the schema-managing arm to GCP::
 
     skaal plan examples.bigquery_sales:app --env prod
     skaal deploy examples.bigquery_sales:app --env prod
+
+The project / dataset / location pins live on `app.env(...)` below
+(ADR 043 §4.2) — update the values to point at your own GCP project
+before running.
 
 `record_sale` inserts via the BigQuery streaming insert API; `top_skus`
 runs a SQL aggregate through the native client. Both round-trip against
@@ -36,6 +33,7 @@ from sqlmodel import Field
 
 from skaal import App, Table
 from skaal.backends.tokens import BigQuery
+from skaal.deploy.gcp import BigQueryConfig, GcpEnvConfig
 
 app = App("bigquery-sales")
 
@@ -104,6 +102,27 @@ async def top_skus(limit: int = 5) -> dict[str, Any]:
     return {
         "rows": [{"sku": row["sku"], "revenue_cents": int(row["revenue_cents"])} for row in rows]
     }
+
+
+app.env(
+    "local",
+    target="local",
+    # Replace with your own GCP project + dataset before running.
+    project="skaal-bq-sandbox",
+    gcp=GcpEnvConfig(
+        bigquery=BigQueryConfig(dataset="bigquery_sales_local", location="US"),
+    ),
+)
+
+app.env(
+    "prod",
+    target="gcp",
+    project="skaal-bq-prod",
+    region="us-central1",
+    gcp=GcpEnvConfig(
+        bigquery=BigQueryConfig(dataset="bigquery_sales", location="US"),
+    ),
+)
 
 
 __all__ = ["Sale", "app"]

@@ -361,11 +361,11 @@ class Store(Generic[T, B]):
     @classmethod
     def wire(cls, backend: StorageBackend) -> None:
         """Bind *backend* to this storage class."""
-        from skaal.inference.model import BlueprintResource
+        from skaal.resources import Resource
 
         cls._backend = backend
         inferred = getattr(cls, "__skaal_inferred__", None)
-        indexes = list(inferred.indexes) if isinstance(inferred, BlueprintResource) else []
+        indexes = list(inferred.indexes) if isinstance(inferred, Resource) else []
         _configure_backend_indexes(backend, indexes)
 
     @classmethod

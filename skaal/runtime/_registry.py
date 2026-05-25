@@ -24,12 +24,11 @@ from typing import TYPE_CHECKING, Any
 from skaal.errors import RuntimeAdapterMissing, RuntimeWiringError, SkaalConfigError
 
 if TYPE_CHECKING:
-    from skaal.binding.model import PlannedResource
-    from skaal.inference.model import ResourceKind
+    from skaal.resources import BoundResource, ResourceKind
     from skaal.runtime.models import RuntimeResourceBinding
 
 
-RuntimeAdapterFn = Callable[[Any, "PlannedResource", Any], None]
+RuntimeAdapterFn = Callable[[Any, "BoundResource", Any], None]
 
 
 @dataclass(frozen=True)
@@ -40,7 +39,7 @@ class RuntimeBackendFactoryContext:
     resource_kind: ResourceKind
     backend_name: str
     target: Any
-    planned_resource: PlannedResource | None = None
+    planned_resource: BoundResource | None = None
     binding: RuntimeResourceBinding | None = None
     env: Mapping[str, str] | None = None
 

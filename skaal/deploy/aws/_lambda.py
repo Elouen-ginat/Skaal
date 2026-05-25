@@ -34,20 +34,12 @@ import pulumi
 import pulumi_aws as aws
 import pulumi_docker as docker
 
-from skaal.binding.model import Plan
 from skaal.deploy._protocol import SynthContext, SynthModule, SynthResult
 from skaal.deploy.aws._config import AwsConfig
-from skaal.inference.model import ResourceKind
-
-_STORAGE_KINDS: frozenset[ResourceKind] = frozenset(
-    {
-        ResourceKind.STORE,
-        ResourceKind.RELATIONAL,
-        ResourceKind.BLOB,
-        ResourceKind.CHANNEL,
-        ResourceKind.SECRET,
-    }
-)
+from skaal.deploy.build import _artifact_slug_for
+from skaal.iam import iam_role_for, plan_identities
+from skaal.iam.aws import PlannedRole
+from skaal.resources import BoundResource, ResourceKind
 
 
 @dataclass(frozen=True)
@@ -55,17 +47,30 @@ class LambdaScaffold:
     """The Pulumi resources every compute-side Lambda synth produces."""
 
     function: aws.lambda_.Function
-    role: aws.iam.Role
+    role_arn: pulumi.Input[str]
+    role_name: pulumi.Input[str]
+    role_extras: tuple[Any, ...]
     log_group: aws.cloudwatch.LogGroup | None
     image: docker.Image
     repository: aws.ecr.Repository
+    shared_artifact: bool = False
 
     def as_extras(self) -> tuple[Any, ...]:
         """Return the non-primary scaffolding resources as a tuple."""
-        extras: list[Any] = [self.role, self.image, self.repository]
+        extras: list[Any] = list(self.role_extras)
         if self.log_group is not None:
-            extras.insert(1, self.log_group)
+            extras.append(self.log_group)
+        if not self.shared_artifact:
+            extras.extend((self.image, self.repository))
         return tuple(extras)
+
+
+@dataclass(frozen=True)
+class SharedLambdaArtifact:
+    """A reusable ECR repository + image pair for grouped function artefacts."""
+
+    image: docker.Image
+    repository: aws.ecr.Repository
 
 
 @dataclass(frozen=True)
@@ -127,9 +132,17 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         extra_env: Mapping[str, Any] | None = None,
     ) -> LambdaScaffold:
         cfg = ctx.config
-        repository = self._build_repository(ctx, cfg)
-        image = self._build_image(ctx, cfg, repository)
-        role = self._build_role(ctx, cfg)
+        artifact_slug = _artifact_slug_for(ctx.resource)
+        shared_artifact = self._shared_artifact(ctx, artifact_slug)
+        if shared_artifact is None:
+            repository = self._build_repository(ctx, cfg, artifact_slug=artifact_slug)
+            image = self._build_image(ctx, cfg, repository, artifact_slug=artifact_slug)
+            shared = False
+        else:
+            repository = shared_artifact.repository
+            image = shared_artifact.image
+            shared = True
+        planned_role = self._build_role(ctx)
         log_group = (
             self._build_log_group(ctx, cfg) if cfg.lambda_defaults.manage_log_group else None
         )
@@ -137,27 +150,30 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             ctx,
             cfg,
             image=image,
-            role=role,
+            role_arn=planned_role.role_arn,
             extra_env=extra_env,
         )
         return LambdaScaffold(
             function=function,
-            role=role,
+            role_arn=planned_role.role_arn,
+            role_name=planned_role.role_name,
+            role_extras=planned_role.as_extras(),
             log_group=log_group,
             image=image,
             repository=repository,
+            shared_artifact=shared,
         )
 
     # -- Overridable knobs ----------------------------------------------------
 
     def _timeout_s(self, ctx: SynthContext[AwsConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.timeout_s:
             return int(overrides.timeout_s)
         return ctx.config.lambda_defaults.timeout_s
 
     def _memory_mb(self, ctx: SynthContext[AwsConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         return overrides.memory_mb or ctx.config.lambda_defaults.memory_mb
 
     def _pre_scaffold(self, ctx: SynthContext[AwsConfig]) -> PreScaffold:
@@ -189,9 +205,16 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
 
     # -- Internal Pulumi resource builders ------------------------------------
 
-    def _build_repository(self, ctx: SynthContext[AwsConfig], cfg: AwsConfig) -> aws.ecr.Repository:
+    def _build_repository(
+        self,
+        ctx: SynthContext[AwsConfig],
+        cfg: AwsConfig,
+        *,
+        artifact_slug: str,
+    ) -> aws.ecr.Repository:
+        artifact_name = _artifact_pulumi_name(ctx, artifact_slug)
         return aws.ecr.Repository(
-            _repository_name(f"{ctx.pulumi_name}-repo"),
+            _repository_name(f"{artifact_name}-repo"),
             force_delete=cfg.ecr.force_delete,
             image_tag_mutability=cfg.ecr.image_tag_mutability,
             tags=ctx.tags,
@@ -202,15 +225,18 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         ctx: SynthContext[AwsConfig],
         cfg: AwsConfig,
         repository: aws.ecr.Repository,
+        *,
+        artifact_slug: str,
     ) -> docker.Image:
         creds = aws.ecr.get_authorization_token_output(registry_id=repository.registry_id)
-        image_tag = _artifact_tag_for_dir(ctx.build_dir / ctx.resource_slug)
+        artifact_name = _artifact_pulumi_name(ctx, artifact_slug)
+        image_tag = _artifact_tag_for_dir(ctx.build_dir / artifact_slug)
         return docker.Image(
-            f"{ctx.pulumi_name}-image",
+            f"{artifact_name}-image",
             image_name=pulumi.Output.concat(repository.repository_url, ":", image_tag),
             build=docker.DockerBuildArgs(
-                context=str(ctx.build_dir / ctx.resource_slug),
-                dockerfile=str(ctx.build_dir / ctx.resource_slug / "Dockerfile"),
+                context=str(ctx.build_dir / artifact_slug),
+                dockerfile=str(ctx.build_dir / artifact_slug / "Dockerfile"),
                 platform=cfg.ecr.platform,
             ),
             registry=docker.RegistryArgs(
@@ -220,24 +246,23 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             ),
         )
 
-    def _build_role(self, ctx: SynthContext[AwsConfig], cfg: AwsConfig) -> aws.iam.Role:
-        role = aws.iam.Role(
-            f"{ctx.pulumi_name}-role",
-            assume_role_policy=cfg.iam.lambda_trust_policy,
-            tags=ctx.tags,
-        )
-        aws.iam.RolePolicyAttachment(
-            f"{ctx.pulumi_name}-role-basic",
-            role=role.name,
-            policy_arn=cfg.iam.basic_execution_role_arn,
-        )
-        for backend_name in self._policy_keys_for_plan(ctx.bound, cfg.iam.policies):
-            aws.iam.RolePolicyAttachment(
-                f"{ctx.pulumi_name}-role-{backend_name}",
-                role=role.name,
-                policy_arn=cfg.iam.policies[backend_name],
-            )
-        return role
+    def _build_role(self, ctx: SynthContext[AwsConfig]):
+        identities = {identity.id: identity for identity in plan_identities(ctx.bound)}
+        identity_id = ctx.resource.resource.overrides.identity or ctx.resource_id
+        identity = identities[identity_id]
+        override = ctx.env.identities.get(identity.id)
+        if override is not None and override.existing_arn:
+            identity = identity.model_copy(update={"existing_principal": override.existing_arn})
+        cache_key = _role_cache_key(identity.id, identity.existing_principal)
+        cached = ctx.state.get(cache_key)
+        if isinstance(cached, PlannedRole):
+            return cached
+        resources_by_id: dict[str, BoundResource] = {
+            resource.resource.id: resource for resource in ctx.bound.resources
+        }
+        planned_role = iam_role_for(identity, resources_by_id, ctx=ctx)
+        ctx.state[cache_key] = planned_role
+        return planned_role
 
     def _build_log_group(
         self, ctx: SynthContext[AwsConfig], cfg: AwsConfig
@@ -255,7 +280,7 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         cfg: AwsConfig,
         *,
         image: docker.Image,
-        role: aws.iam.Role,
+        role_arn: pulumi.Input[str],
         extra_env: Mapping[str, Any] | None,
     ) -> aws.lambda_.Function:
         env = self._merge_env_vars(ctx, extra_env)
@@ -263,25 +288,12 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             ctx.pulumi_name,
             package_type="Image",
             image_uri=image.image_name,
-            role=role.arn,
+            role=role_arn,
             timeout=self._timeout_s(ctx),
             memory_size=self._memory_mb(ctx),
             environment=aws.lambda_.FunctionEnvironmentArgs(variables=env),
             tags=ctx.tags,
         )
-
-    @staticmethod
-    def _policy_keys_for_plan(bound: Plan, policies: Mapping[str, str]) -> tuple[str, ...]:
-        """Return the unique storage backend names present in `bound`."""
-        seen: set[str] = set()
-        for resource in bound.resources:
-            if resource.external:
-                continue
-            if resource.inferred.kind in _STORAGE_KINDS and resource.backend in policies:
-                seen.add(resource.backend)
-        if "postgres" in seen and "aws-secrets-manager" in policies:
-            seen.add("aws-secrets-manager")
-        return tuple(sorted(seen))
 
     @staticmethod
     def _merge_env_vars(
@@ -292,6 +304,8 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
             "SKAAL_APP": ctx.bound.app,
             "SKAAL_ENV": ctx.env.name,
             "SKAAL_RESOURCE_ID": ctx.resource_id,
+            "SKAAL_RESOURCE_KIND": ctx.resource.resource.kind.value,
+            "SKAAL_RESOURCE_BARE_NAME": ctx.resource.resource.source.bare_name,
             "SKAAL_FINGERPRINT": ctx.bound.bound_fingerprint,
         }
         merged.update(
@@ -302,6 +316,40 @@ class LambdaSynth(SynthModule[AwsConfig], ABC):
         if extra:
             merged.update(extra)
         return merged
+
+    @staticmethod
+    def _shared_artifact(
+        ctx: SynthContext[AwsConfig],
+        artifact_slug: str,
+    ) -> SharedLambdaArtifact | None:
+        if ctx.resource.resource.kind is not ResourceKind.FUNCTION:
+            return None
+        for resource in ctx.bound.resources:
+            if resource.resource.id == ctx.resource_id:
+                break
+            if resource.external or resource.resource.kind is not ResourceKind.FUNCTION:
+                continue
+            if _artifact_slug_for(resource) != artifact_slug:
+                continue
+            result = ctx.peers.get(resource.resource.id)
+            if result is None:
+                continue
+            repository = next(
+                (extra for extra in result.extras if extra.__class__.__name__ == "Repository"),
+                None,
+            )
+            image = next(
+                (extra for extra in result.extras if extra.__class__.__name__ == "Image"),
+                None,
+            )
+            if repository is not None and image is not None:
+                return SharedLambdaArtifact(image=image, repository=repository)
+        return None
+
+
+def _role_cache_key(identity_id: str, existing_principal: str | None) -> str:
+    suffix = existing_principal or "new"
+    return f"aws-role:{identity_id}:{suffix}"
 
 
 def _artifact_tag_for_dir(resource_dir: Path) -> str:
@@ -319,6 +367,22 @@ def _artifact_tag_for_dir(resource_dir: Path) -> str:
 def _repository_name(name: str) -> str:
     """Return an ECR-compatible repository name derived from a Pulumi prefix."""
     sanitized = "".join(char if char.isalnum() else "-" for char in name.lower())
+    collapsed = "-".join(part for part in sanitized.split("-") if part)
+    return collapsed or "skaal"
+
+
+def _artifact_pulumi_name(ctx: SynthContext[AwsConfig], artifact_slug: str) -> str:
+    """Return the Pulumi name prefix for the artefact shared by `artifact_slug`."""
+    if artifact_slug == ctx.resource_slug:
+        return ctx.pulumi_name
+    app_key = _name_token(ctx.bound.app)
+    env_key = _name_token(ctx.env.name)
+    return f"skaal-{app_key}-{env_key}-{artifact_slug}"
+
+
+def _name_token(value: str) -> str:
+    """Return a lowercase hyphenated token safe for shared provider names."""
+    sanitized = "".join(char if char.isalnum() else "-" for char in value.lower())
     collapsed = "-".join(part for part in sanitized.split("-") if part)
     return collapsed or "skaal"
 

@@ -3,6 +3,17 @@
 Uses Cloud Run + Firestore (the default GCP slots in the binding defaults
 table). The GCP project is selected from the `SKAAL_NONREGRESSION_GCP_PROJECT`
 environment variable so this test does not bake a project id into the repo.
+
+Phase 9 Stage 3 (ADR 043 §4) deleted the `[env.<name>]` TOML overlay that the
+non-regression suite originally used to flip the example's deploy target. The
+example now declares its envs inline via `app.env(...)`, which always pins
+`prod` to AWS. To keep this test exercising the GCP path without modifying
+the shared example *on disk*, the conftest appends a small override snippet
+to the copied `app/app.py` that overwrites `app.envs["prod"]` with a GCP
+environment. The deploy spec stays `app.app:app` so the runtime container
+ships the user package unmodified — a separate `wrapper:app` would only copy
+the wrapper into the container and crash at uvicorn startup with
+`ModuleNotFoundError: No module named 'app'`.
 """
 
 from __future__ import annotations
@@ -24,14 +35,33 @@ GCP_REGION_ENV = "SKAAL_NONREGRESSION_GCP_REGION"
 
 
 def _skaal_toml(project: str, region: str) -> str:
+    # Phase 9 Stage 3 deleted the TOML env loader. The file is written by the
+    # conftest for backwards-compat plumbing but is no longer consulted by the
+    # deploy path; the real env switch happens via `_gcp_env_override` below.
     return textwrap.dedent(
         f"""
+        # Dead file post-ADR 043 §4 — see module docstring.
         [env.prod]
         target = "gcp"
         region = "{region}"
-
-        [env.prod.backends.gcp]
         project = "{project}"
+        """
+    ).lstrip()
+
+
+def _gcp_env_override(project: str, region: str) -> str:
+    return textwrap.dedent(
+        f"""
+        # Test-only override: re-target `prod` at GCP for non-regression runs.
+        from skaal.binding import Environment as _SkaalEnvironment
+        from skaal.resources import Target as _SkaalTarget
+
+        app.envs["prod"] = _SkaalEnvironment(
+            name="prod",
+            target=_SkaalTarget.GCP,
+            project={project!r},
+            region={region!r},
+        )
         """
     ).lstrip()
 
@@ -58,6 +88,7 @@ def test_todo_api_gcp_deploy(tmp_path: Path) -> None:
         target="gcp",
         deploy_budget_seconds=600,
         gcp_project=project,
+        append_files={"app/app.py": _gcp_env_override(project, region)},
     ) as stack:
         base_url = find_endpoint_url(stack.deploy_stdout, marker="run.app")
 

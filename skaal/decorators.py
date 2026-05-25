@@ -27,15 +27,27 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable
-from typing import Any, Generic, Literal, TypeVar, cast, get_args, get_origin
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    TypeAlias,
+    TypeVar,
+    cast,
+    get_args,
+    get_origin,
+)
 
 from typing_extensions import ParamSpec
 
 from skaal.backends._base import Backend
 from skaal.blob import validate_blob_model
-from skaal.inference.model import (
-    BlueprintResource,
+from skaal.permissions.infer import infer_permissions
+from skaal.permissions.verbs import Permission, PermissionSet, PermissionVerb
+from skaal.resources import (
     Overrides,
+    Resource,
     ResourceKind,
     SchemaRef,
     SourceLocation,
@@ -48,6 +60,12 @@ from skaal.types.compute import (
     ResiliencePolicies,
     Retry,
 )
+
+if TYPE_CHECKING:
+    from skaal.blob import BlobStore
+    from skaal.storage import Store
+    from skaal.table import Table
+    from skaal.topic import Topic
 
 C = TypeVar("C", bound=type)
 P = ParamSpec("P")
@@ -83,7 +101,7 @@ class FunctionRef(Generic[P, R]):
         *,
         id: str,
         overrides: Overrides,
-        inferred: BlueprintResource,
+        inferred: Resource,
     ) -> None:
         self.__wrapped__ = fn
         self.id = id
@@ -104,6 +122,18 @@ class FunctionRef(Generic[P, R]):
     @property
     def __signature__(self) -> inspect.Signature:
         return inspect.signature(self.__wrapped__)
+
+
+if TYPE_CHECKING:
+    StorageResource: TypeAlias = (
+        type[Store[Any]] | type[Table[Any]] | type[BlobStore[Any]] | type[Topic[Any]]
+    )
+    ComputeRef: TypeAlias = FunctionRef[..., Any] | Callable[..., Any]
+    ResourceIdentifier: TypeAlias = StorageResource | ComputeRef | str
+else:
+    StorageResource: TypeAlias = Any
+    ComputeRef: TypeAlias = Any
+    ResourceIdentifier: TypeAlias = Any
 
 
 def _extract_backend_pin(cls: type) -> type[Backend[Any]] | None:
@@ -179,7 +209,7 @@ def _storage_inferred(
     kind: StorageKind,
     indexes: list[SecondaryIndex] | None = None,
     external_name: str | None = None,
-) -> BlueprintResource:
+) -> Resource:
     _validate_storage_class(cls, kind=kind)
     idx = tuple(indexes or ()) if kind == "kv" else ()
     pinned_token = _extract_backend_pin(cls)
@@ -188,8 +218,8 @@ def _storage_inferred(
         external=external_name is not None,
         external_name=external_name,
     )
-    return BlueprintResource(
-        id=BlueprintResource.id_for(cls),
+    return Resource(
+        id=Resource.id_for(cls),
         kind=_STORAGE_KIND_TO_RESOURCE_KIND[kind],
         source=SourceLocation.from_object(cls),
         schema_=SchemaRef.from_class(cls),  # pyright: ignore[reportCallIssue]
@@ -204,7 +234,7 @@ def _attach_storage_inferred(
     kind: StorageKind,
     indexes: list[SecondaryIndex] | None = None,
     external_name: str | None = None,
-) -> BlueprintResource:
+) -> Resource:
     inferred = _storage_inferred(
         cls,
         kind=kind,
@@ -219,10 +249,10 @@ def _channel_inferred(
     cls: type,
     *,
     buffer: int = 1000,
-) -> BlueprintResource:
+) -> Resource:
     pinned_token = _extract_backend_pin(cls)
-    return BlueprintResource(
-        id=BlueprintResource.id_for(cls),
+    return Resource(
+        id=Resource.id_for(cls),
         kind=ResourceKind.CHANNEL,
         source=SourceLocation.from_object(cls),
         schema_=SchemaRef.from_class(cls),  # pyright: ignore[reportCallIssue]
@@ -237,7 +267,7 @@ def _attach_channel_inferred(
     cls: type,
     *,
     buffer: int = 1000,
-) -> BlueprintResource:
+) -> Resource:
     inferred = _channel_inferred(cls, buffer=buffer)
     cls.__skaal_inferred__ = inferred  # type: ignore[attr-defined]
     return inferred
@@ -273,12 +303,11 @@ def connect(
 
     The decorated class must declare a `Backend` type-pin via its second
     generic parameter (`Store[T, Postgres]`, `BlobStore[S3]`, etc.).
-    `name` indexes into `Environment.backends` at bind time — the runtime
-    adapter reads the connection from there, and the deploy layer skips
-    Pulumi provisioning for this resource.
+    `name` is stored as the resource's `external_name`, and the deploy layer
+    skips Pulumi provisioning for that resource.
 
     Args:
-        name: Key into ``[env.<name>.backends]`` from `skaal.toml`.
+        name: Stable identifier for the user-supplied external connection.
         kind: The storage kind, mirroring `@storage`.
 
     Raises:
@@ -309,6 +338,12 @@ def expose(
     circuit_breaker: CircuitBreaker | None = None,
     rate_limit: RateLimit | None = None,
     bulkhead: Bulkhead | None = None,
+    reads: tuple[StorageResource, ...] | None = None,
+    writes: tuple[StorageResource, ...] | None = None,
+    invokes: tuple[ComputeRef, ...] | None = None,
+    admins: tuple[StorageResource, ...] | None = None,
+    identity: ComputeRef | str | None = None,
+    suppress: tuple[ResourceIdentifier, ...] | None = None,
 ) -> Callable[[Callable[P, R]], FunctionRef[P, R]]:
     """Declare a Skaal compute function with optional resilience policies.
 
@@ -329,6 +364,15 @@ def expose(
         import contextlib
 
         overrides = Overrides(
+            permissions=_merged_permissions(
+                infer_permissions(fn, warn=False),
+                reads=reads,
+                writes=writes,
+                invokes=invokes,
+                admins=admins,
+                suppress=suppress,
+            ),
+            identity=_normalize_identity(identity),
             resilience=_resilience(
                 retry=retry,
                 circuit_breaker=circuit_breaker,
@@ -336,8 +380,8 @@ def expose(
                 bulkhead=bulkhead,
             ),
         )
-        inferred = BlueprintResource(
-            id=BlueprintResource.id_for(fn),
+        inferred = Resource(
+            id=Resource.id_for(fn),
             kind=ResourceKind.FUNCTION,
             source=SourceLocation.from_object(fn),
             overrides=overrides,
@@ -347,6 +391,49 @@ def expose(
         return FunctionRef(fn, id=inferred.id, overrides=overrides, inferred=inferred)
 
     return decorator
+
+
+def _merged_permissions(
+    inferred: PermissionSet,
+    *,
+    reads: tuple[StorageResource, ...] | None,
+    writes: tuple[StorageResource, ...] | None,
+    invokes: tuple[ComputeRef, ...] | None,
+    admins: tuple[StorageResource, ...] | None,
+    suppress: tuple[ResourceIdentifier, ...] | None,
+) -> PermissionSet:
+    merged = inferred
+    if suppress:
+        merged = merged.without_inferred_targets(*suppress)
+    explicit: list[Permission] = []
+    explicit.extend(_explicit_permission(PermissionVerb.READ, target) for target in reads or ())
+    explicit.extend(_explicit_permission(PermissionVerb.WRITE, target) for target in writes or ())
+    explicit.extend(_explicit_permission(PermissionVerb.INVOKE, target) for target in invokes or ())
+    explicit.extend(_explicit_permission(PermissionVerb.ADMIN, target) for target in admins or ())
+    if explicit:
+        merged = merged.with_explicit(*explicit)
+    return merged
+
+
+def _explicit_permission(verb: PermissionVerb, target: ResourceIdentifier) -> Permission:
+    return Permission.model_validate({"verb": verb, "target": target, "source": "explicit"})
+
+
+def _normalize_identity(value: ComputeRef | str | None) -> str | None:
+    if value is None or isinstance(value, str):
+        return value
+    inferred = getattr(value, "__skaal_inferred__", None)
+    inferred_id = getattr(inferred, "id", None)
+    if isinstance(inferred_id, str):
+        return inferred_id
+    module = getattr(value, "__module__", None)
+    qualname = getattr(value, "__qualname__", None)
+    if isinstance(module, str) and isinstance(qualname, str):
+        return f"{module}:{qualname}"
+    raise TypeError(
+        "Expected a sibling `@app.expose()` callable, shared identity name, or `None`; "
+        f"got {value!r}."
+    )
 
 
 def _resilience(

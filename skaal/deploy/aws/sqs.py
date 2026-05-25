@@ -1,7 +1,7 @@
 """SQS channel synth class — `aws.sqs.Queue` per `CHANNEL` bound to `sqs`.
 
-Configuration tunables live in `AwsConfig.sqs`; override via
-``[env.<name>.backends.aws.options.sqs]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.sqs`; override them in the
+typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from skaal.deploy._protocol import (
 )
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.aws._where import AWS_SQS_QUEUE, WHERE_PRIMARY, sqs_console_url
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class SqsChannelSynth(SynthModule[AwsConfig]):

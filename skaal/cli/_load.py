@@ -2,8 +2,8 @@
 
 All four verbs operate on a `BoundPlan`; the only differences are what
 they do with it (serve, dump, render artefacts, push to Pulumi). The
-`blueprint → Environment.load → LockFile.load → plan` walk lives here so the
-verb modules stay short and one obvious thing happens in each.
+`blueprint → app.envs[name] → LockFile.load → plan` walk lives here so
+the verb modules stay short and one obvious thing happens in each.
 
 The two value types in this module — `AppSpec` and `LoadedPlan` — keep
 parsing and tuple-shapes out of the verb code:
@@ -25,11 +25,11 @@ from typing import TYPE_CHECKING, Any
 
 import typer
 
-from skaal.settings import get_settings, load_settings
+from skaal.settings import get_settings
 
 if TYPE_CHECKING:
     from skaal.app import App
-    from skaal.binding.model import Environment, Plan
+    from skaal.resources import BoundPlan, Environment
 
 
 @dataclass(frozen=True)
@@ -97,7 +97,7 @@ class LoadedPlan:
     double-load that the previous tuple shape encouraged.
     """
 
-    bound: Plan
+    bound: BoundPlan
     env: Environment
 
 
@@ -130,19 +130,12 @@ def resolve_app_spec(target: str | AppSpec | None) -> AppSpec:
 def resolve_env_name(
     env_name: str | None,
     *,
-    toml_path: Path | None = None,
     fallback: str,
 ) -> str:
     """Resolve an environment name from CLI input, config, or a fallback."""
     if env_name is not None:
         return env_name
-    settings = load_settings(toml_path=toml_path or get_settings().toml)
-    return settings.default_environment or fallback
-
-
-def resolve_toml_path(path: Path | None = None) -> Path:
-    """Return the explicit or configured `skaal.toml` path."""
-    return path or get_settings().toml
+    return get_settings().default_environment or fallback
 
 
 def resolve_lock_path(path: Path | None = None) -> Path:
@@ -181,15 +174,13 @@ def load_bound_plan(
     skaal_app: App,
     env_name: str | None,
     *,
-    toml_path: Path | None = None,
     lock_path: Path | None = None,
     fallback_env: str = "local",
-) -> Plan:
-    """Walk ``blueprint → Environment.load → LockFile.load → plan`` for an app."""
+) -> BoundPlan:
+    """Walk ``blueprint → app.envs[name] → LockFile.load → plan`` for an app."""
     return load_plan(
         skaal_app,
         env_name,
-        toml_path=toml_path,
         lock_path=lock_path,
         fallback_env=fallback_env,
     ).bound
@@ -199,22 +190,42 @@ def load_plan(
     skaal_app: App,
     env_name: str | None,
     *,
-    toml_path: Path | None = None,
     lock_path: Path | None = None,
     fallback_env: str = "local",
 ) -> LoadedPlan:
-    """Walk ``blueprint → Environment.load → LockFile.load → plan`` once.
+    """Walk ``blueprint → app.envs[name] → LockFile.load → plan`` once.
 
     Used by the `build` / `deploy` verbs that need both the bound plan
-    and the environment. The `Environment` is constructed once and
+    and the environment. The `Environment` is taken from `app.envs` and
     shared with the binding step, so callers see exactly the same view
     the binder did.
     """
-    from skaal.binding import Environment, LockFile
+    from skaal.binding import LockFile
 
-    resolved_toml = resolve_toml_path(toml_path)
     resolved_lock = resolve_lock_path(lock_path)
-    resolved_env = resolve_env_name(env_name, toml_path=resolved_toml, fallback=fallback_env)
-    env = Environment.load(resolved_env, path=resolved_toml)
+    resolved_env = resolve_env_name(env_name, fallback=fallback_env)
+    env = _resolve_environment(skaal_app, resolved_env)
     lock = LockFile.load(resolved_lock)
     return LoadedPlan(bound=skaal_app.plan(env, lock=lock), env=env)
+
+
+def _resolve_environment(skaal_app: App, env_name: str) -> Environment:
+    """Resolve `env_name` against `app.envs`, with a `local` fallback.
+
+    When the user asks for `local` and has not declared one, synthesize a
+    minimal local `Environment` so `skaal run` and `skaal plan --env local`
+    keep working without boilerplate.
+    """
+    from skaal.errors import SkaalConfigError
+    from skaal.resources import Environment as _Environment
+    from skaal.resources import Target
+
+    if env_name in skaal_app.envs:
+        return skaal_app.envs[env_name]
+    if env_name == "local":
+        return _Environment(name="local", target=Target.LOCAL)
+    valid = ", ".join(sorted(skaal_app.envs)) or "(none)"
+    raise SkaalConfigError(
+        f"environment {env_name!r} not declared on app {skaal_app.name!r}. "
+        f"Defined: {valid}. Declare it with app.env({env_name!r}, target=..., ...)."
+    )

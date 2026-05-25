@@ -49,8 +49,10 @@ from skaal.deploy._registry import (
 )
 
 if TYPE_CHECKING:
-    from skaal.deploy.build import build_artefacts
+    from skaal.deploy.build import build_artefacts, plan_artefacts
     from skaal.deploy.models import (
+        Artefact,
+        ArtefactPlan,
         BuildContext,
         BuildManifest,
         BuildPyProject,
@@ -67,6 +69,8 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AppSpec",
+    "Artefact",
+    "ArtefactPlan",
     "BaseDeployTarget",
     "BuildContext",
     "BuildManifest",
@@ -89,6 +93,7 @@ __all__ = [
     "build_artefacts",
     "get_target",
     "load_plugins",
+    "plan_artefacts",
     "pulumi_program_for",
     "register_target",
     "registered_targets",
@@ -98,6 +103,8 @@ __all__ = [
 
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "Artefact": ("skaal.deploy.models", "Artefact"),
+    "ArtefactPlan": ("skaal.deploy.models", "ArtefactPlan"),
     "BuildContext": ("skaal.deploy.models", "BuildContext"),
     "BuildManifest": ("skaal.deploy.models", "BuildManifest"),
     "BuildPyProject": ("skaal.deploy.models", "BuildPyProject"),
@@ -107,6 +114,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "PulumiProgram": ("skaal.deploy.program", "PulumiProgram"),
     "SkaalTags": ("skaal.deploy.models", "SkaalTags"),
     "build_artefacts": ("skaal.deploy.build", "build_artefacts"),
+    "plan_artefacts": ("skaal.deploy.build", "plan_artefacts"),
     "load_plugins": ("skaal.plugins", "load_plugins"),
     "pulumi_program_for": ("skaal.deploy.program", "pulumi_program_for"),
     "synthesize_stack": ("skaal.deploy.program", "synthesize_stack"),

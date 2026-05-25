@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from skaal import App
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 def _fake_asgi(scope, receive, send):

@@ -21,7 +21,6 @@ pytest.importorskip("pulumi_docker")
 
 import skaal.deploy.aws  # noqa: E402 — side-effect import registers AWS target
 from skaal import App, Backend, Target  # noqa: E402
-from skaal.binding.model import Environment, LockFile  # noqa: E402
 from skaal.binding.registry import BackendSpec  # noqa: E402
 from skaal.deploy import (  # noqa: E402
     Plugin,
@@ -33,6 +32,7 @@ from skaal.deploy import (  # noqa: E402
     synthesize_stack,
 )
 from skaal.deploy.aws._config import AwsConfig  # noqa: E402
+from skaal.resources import Environment, LockFile  # noqa: E402
 
 
 class _MyDatabase(Backend[object]):
@@ -142,7 +142,7 @@ def test_plugin_adds_backend_and_synth_end_to_end(tmp_path: Path) -> None:
     async def greet(name: str) -> dict[str, str]:
         return {"hello": name}
 
-    env = Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     bound = app.plan(env, lock=LockFile())
     build_dir = build_artefacts(bound, env, AppSpec.for_app(app), out_dir=tmp_path)
 
@@ -168,7 +168,7 @@ def test_plugin_synth_dispatches_for_non_external_resource(tmp_path: Path) -> No
     async def hit(key: str) -> dict:
         return await Cache.get(key) or {}
 
-    env = Environment(name="prod", target=Target.AWS, region="us-east-1")
+    env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     bound = app.plan(env, lock=LockFile())
     build_dir = build_artefacts(bound, env, AppSpec.for_app(app), out_dir=tmp_path)
 

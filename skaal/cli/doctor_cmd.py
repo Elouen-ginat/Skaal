@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import shutil
 import sys
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -17,10 +18,11 @@ from skaal.binding._probe import (
     resolve_aws_region,
     resolve_gcp_project,
 )
-from skaal.binding.environment import load_environment, load_environments
-from skaal.binding.model import Environment, Target
 from skaal.cli._errors import cli_error_boundary
+from skaal.cli._load import load_app, resolve_app_spec
 from skaal.cli._params import Option
+from skaal.errors import SkaalConfigError
+from skaal.resources import Environment, Target
 from skaal.settings import get_settings
 
 app = typer.Typer(
@@ -38,10 +40,19 @@ def doctor(
         "--env",
         "-e",
         help=(
-            "Environment from `skaal.toml` to focus on. When omitted, falls back "
-            "to ``[tool.skaal].default_environment`` / ``SKAAL_DEFAULT_ENVIRONMENT``; "
-            "if still unset, every "
-            "environment defined in `skaal.toml` is reported."
+            "Environment declared on the configured app to focus on. When "
+            "omitted, falls back to ``[tool.skaal].default_environment`` / "
+            "``SKAAL_DEFAULT_ENVIRONMENT``; if still unset, every environment "
+            "declared on the configured app is reported."
+        ),
+    ),
+    app_target: str | None = Option(
+        None,
+        "--app",
+        "-a",
+        help=(
+            "``module:attribute`` reference to the Skaal `App` whose envs "
+            "should be reported. Defaults to ``[tool.skaal].app`` / `SKAAL_APP`."
         ),
     ),
 ) -> None:
@@ -49,18 +60,35 @@ def doctor(
     console = Console()
     _print_toolchain(console)
 
-    resolved = env_name or get_settings().env
-    if resolved is not None:
-        env = load_environment(resolved)
-        _print_environment(console, env)
+    skaal_app = _try_load_app(app_target, console)
+    if skaal_app is None:
         return
 
-    config = load_environments()
-    envs = config.list_environments()
-    if not envs:
+    resolved = env_name or get_settings().env
+    if resolved is not None:
+        if resolved not in skaal_app.envs:
+            valid = ", ".join(sorted(skaal_app.envs)) or "(none)"
+            raise SkaalConfigError(
+                f"environment {resolved!r} not declared on app {skaal_app.name!r}. "
+                f"Defined: {valid}."
+            )
+        _print_environment(console, skaal_app.envs[resolved])
         return
-    for env in envs.values():
+
+    for env in skaal_app.envs.values():
         _print_environment(console, env)
+
+
+def _try_load_app(target: str | None, console: Console) -> Any | None:
+    try:
+        spec = resolve_app_spec(target)
+    except Exception:
+        console.print(
+            "[dim]No app target configured — pass --app or set "
+            "[tool.skaal].app to see per-environment info.[/dim]"
+        )
+        return None
+    return load_app(spec)
 
 
 def _print_toolchain(console: Console) -> None:
@@ -101,7 +129,7 @@ def _print_environment(console: Console, env: Environment) -> None:
 
     if env.target is Target.AWS:
         if env.region:
-            table.add_row("region", f"{env.region} [dim](skaal.toml)[/dim]")
+            table.add_row("region", f"{env.region} [dim](Environment.region)[/dim]")
         elif aws_region := resolve_aws_region(None):
             table.add_row("region", f"{aws_region} [dim](env var)[/dim]")
         else:
@@ -125,12 +153,10 @@ def _annotate_auth(source: str) -> str:
 def _gcp_project_value(env: Environment, project: str | None) -> str:
     if project is None:
         return _missing(
-            "not set — add it under "
-            f"[env.{env.name}.backends.gcp].project in `skaal.toml` "
+            f"not set — pass `project=` on app.env({env.name!r}, ...) "
             "or export GOOGLE_CLOUD_PROJECT"
         )
-    gcp_backend = env.backends.get("gcp")
-    source = "skaal.toml" if gcp_backend and gcp_backend.project else "env var"
+    source = "Environment.project" if env.project else "env var"
     return f"{project} [dim]({source})[/dim]"
 
 

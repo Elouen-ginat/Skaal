@@ -1,7 +1,7 @@
 """BigQuery synth — `gcp.bigquery.Dataset` + `gcp.bigquery.Table` per `RELATIONAL`.
 
-Configuration tunables live in `GcpConfig.bigquery`; override via
-``[env.<name>.backends.gcp.options.bigquery]`` in `skaal.toml`.
+Configuration tunables live in `GcpEnvConfig.bigquery`; override them in
+the typed `gcp=` config passed to `app.env(...)`.
 
 BigQuery is a non-default backend for `(relational, gcp)` — `Postgres`
 (Cloud SQL) remains the default. Users opt in via type pin:
@@ -18,8 +18,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-import pulumi_gcp as gcp
-
+from skaal._pulumi_gcp_quiet import Dataset
 from skaal.backends.tokens import BigQuery
 from skaal.deploy._protocol import (
     SynthContext,
@@ -38,7 +37,7 @@ from skaal.deploy.gcp._where import (
     bigquery_dataset_console_url,
     bigquery_table_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class BigQuerySynth(SynthModule[GcpConfig]):
@@ -70,7 +69,7 @@ class BigQuerySynth(SynthModule[GcpConfig]):
     def synthesize(self, ctx: SynthContext[GcpConfig]) -> SynthResult:
         cfg = ctx.config.bigquery
         dataset_id = ctx.resource_slug.replace("-", "_")
-        dataset = gcp.bigquery.Dataset(
+        dataset = Dataset(
             ctx.pulumi_name,
             dataset_id=dataset_id,
             location=cfg.location,

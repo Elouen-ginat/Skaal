@@ -8,6 +8,19 @@ from pathlib import Path
 from rich.console import Console
 
 
+def pulumi_backend_url_for_dir(state_dir: Path) -> str:
+    """Return a Pulumi filestate backend URL for `state_dir`.
+
+    Pulumi's Windows filestate parsing expects `file://C:/...`; the more
+    RFC-strict `Path.as_uri()` form (`file:///C:/...`) is misparsed there
+    as `C:\\C:\\...`.
+    """
+    resolved = state_dir.resolve()
+    if os.name == "nt":
+        return f"file://{resolved.as_posix()}"
+    return resolved.as_uri()
+
+
 def apply_pulumi_defaults(console: Console) -> None:
     """Set sensible Pulumi defaults so first-time deploys work out of the box.
 
@@ -37,10 +50,10 @@ def apply_pulumi_defaults(console: Console) -> None:
         use_local = state_dir.exists() or not (credentials.exists() and cloud_token)
         if use_local:
             state_dir.mkdir(parents=True, exist_ok=True)
-            os.environ["PULUMI_BACKEND_URL"] = state_dir.as_uri()
+            os.environ["PULUMI_BACKEND_URL"] = pulumi_backend_url_for_dir(state_dir)
             console.print(
                 f"[dim]Pulumi state → {state_dir} (set PULUMI_BACKEND_URL to override).[/dim]"
             )
 
 
-__all__ = ["apply_pulumi_defaults"]
+__all__ = ["apply_pulumi_defaults", "pulumi_backend_url_for_dir"]

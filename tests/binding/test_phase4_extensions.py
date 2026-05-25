@@ -1,4 +1,4 @@
-"""Tests for the Phase 4 `Plan` extensions (ADR 032 §4.3)."""
+"""Tests for the Phase 4 `BoundPlan` extensions (ADR 032 §4.3)."""
 
 from __future__ import annotations
 
@@ -7,19 +7,22 @@ from datetime import UTC, datetime
 import pytest
 
 from skaal.binding import plan
-from skaal.binding.model import Environment, LockEntry, LockFile, Target
 from skaal.errors import TypePinViolation
-from skaal.inference.model import (
+from skaal.resources import (
     Blueprint,
-    BlueprintResource,
+    Environment,
+    LockEntry,
+    LockFile,
     Overrides,
+    Resource,
     ResourceKind,
     SourceLocation,
+    Target,
 )
 
 
-def _store_resource(rid: str = "acme.users:Users") -> BlueprintResource:
-    return BlueprintResource(
+def _store_resource(rid: str = "acme.users:Users") -> Resource:
+    return Resource(
         id=rid,
         kind=ResourceKind.STORE,
         source=SourceLocation(
@@ -28,8 +31,8 @@ def _store_resource(rid: str = "acme.users:Users") -> BlueprintResource:
     )
 
 
-def _external_resource(rid: str = "acme.legacy:LegacyDb") -> BlueprintResource:
-    return BlueprintResource(
+def _external_resource(rid: str = "acme.legacy:LegacyDb") -> Resource:
+    return Resource(
         id=rid,
         kind=ResourceKind.RELATIONAL,
         source=SourceLocation(
@@ -43,7 +46,7 @@ def _external_resource(rid: str = "acme.legacy:LegacyDb") -> BlueprintResource:
     )
 
 
-def _blueprint(*resources: BlueprintResource, fingerprint: str = "deadbeef00001234") -> Blueprint:
+def _blueprint(*resources: Resource, fingerprint: str = "deadbeef00001234") -> Blueprint:
     return Blueprint(app="acme", resources=resources, edges=(), fingerprint=fingerprint)
 
 
@@ -106,7 +109,7 @@ def test_external_flag_propagates_to_bound_resource() -> None:
 
 
 def test_external_resource_without_pin_raises() -> None:
-    resource = BlueprintResource(
+    resource = Resource(
         id="acme:NoPinExternal",
         kind=ResourceKind.STORE,
         source=SourceLocation(module="acme", qualname="NoPinExternal", file="acme/x.py", line=1),

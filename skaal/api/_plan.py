@@ -1,11 +1,11 @@
-"""Shared `Plan` diff shapes used by the CLI, API, and PR comments."""
+"""Shared `BoundPlan` diff shapes used by the CLI, API, and PR comments."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from skaal.binding.model import LockEntry, LockFile, Plan, PlannedResource
+from skaal.resources import BoundPlan, BoundResource, LockEntry, LockFile
 
 MIXED_FINGERPRINT_MARKER = "mixed"
 
@@ -26,12 +26,12 @@ class PlanChange:
 class PlanDiff:
     """The current plan plus its changes against `skaal.lock`."""
 
-    bound: Plan
+    bound: BoundPlan
     deployed_fingerprint: str | None
     changes: tuple[PlanChange, ...]
 
 
-def diff_plan(bound: Plan, lock: LockFile) -> PlanDiff:
+def diff_plan(bound: BoundPlan, lock: LockFile) -> PlanDiff:
     """Return the current-vs-locked diff for deployable resources.
 
     Args:
@@ -42,7 +42,7 @@ def diff_plan(bound: Plan, lock: LockFile) -> PlanDiff:
         The plan diff against the lock entries for the same environment.
     """
     current = {
-        resource.inferred.id: resource for resource in bound.resources if not resource.external
+        resource.resource.id: resource for resource in bound.resources if not resource.external
     }
     locked = {
         resource_id: entry
@@ -58,7 +58,7 @@ def diff_plan(bound: Plan, lock: LockFile) -> PlanDiff:
             PlanChange(
                 action="create",
                 resource_id=resource_id,
-                kind=resource.inferred.kind.value,
+                kind=resource.resource.kind.value,
                 backend=resource.backend,
                 region=resource.region,
                 details="new resource",
@@ -74,7 +74,7 @@ def diff_plan(bound: Plan, lock: LockFile) -> PlanDiff:
                 PlanChange(
                     action="update",
                     resource_id=resource_id,
-                    kind=resource.inferred.kind.value,
+                    kind=resource.resource.kind.value,
                     backend=resource.backend,
                     region=resource.region,
                     details=details,
@@ -101,7 +101,7 @@ def diff_plan(bound: Plan, lock: LockFile) -> PlanDiff:
     )
 
 
-def diff_bound_plans(current: Plan, baseline: Plan) -> PlanDiff:
+def diff_bound_plans(current: BoundPlan, baseline: BoundPlan) -> PlanDiff:
     """Return the structural diff between two bound plans.
 
     Args:
@@ -113,10 +113,10 @@ def diff_bound_plans(current: Plan, baseline: Plan) -> PlanDiff:
         to move from `baseline` to `current`.
     """
     current_resources = {
-        resource.inferred.id: resource for resource in current.resources if not resource.external
+        resource.resource.id: resource for resource in current.resources if not resource.external
     }
     baseline_resources = {
-        resource.inferred.id: resource for resource in baseline.resources if not resource.external
+        resource.resource.id: resource for resource in baseline.resources if not resource.external
     }
 
     changes: list[PlanChange] = []
@@ -127,7 +127,7 @@ def diff_bound_plans(current: Plan, baseline: Plan) -> PlanDiff:
             PlanChange(
                 action="create",
                 resource_id=resource_id,
-                kind=resource.inferred.kind.value,
+                kind=resource.resource.kind.value,
                 backend=resource.backend,
                 region=resource.region,
                 details="new resource in head",
@@ -143,7 +143,7 @@ def diff_bound_plans(current: Plan, baseline: Plan) -> PlanDiff:
                 PlanChange(
                     action="update",
                     resource_id=resource_id,
-                    kind=resource.inferred.kind.value,
+                    kind=resource.resource.kind.value,
                     backend=resource.backend,
                     region=resource.region,
                     details=details,
@@ -156,7 +156,7 @@ def diff_bound_plans(current: Plan, baseline: Plan) -> PlanDiff:
             PlanChange(
                 action="delete",
                 resource_id=resource_id,
-                kind=resource.inferred.kind.value,
+                kind=resource.resource.kind.value,
                 backend=resource.backend,
                 region=resource.region,
                 details="resource only exists in base",
@@ -257,7 +257,7 @@ def render_plan_diff_markdown(
     return "\n".join(lines) + "\n"
 
 
-def _update_details(resource: PlannedResource, entry: LockEntry, bound_fingerprint: str) -> str:
+def _update_details(resource: BoundResource, entry: LockEntry, bound_fingerprint: str) -> str:
     """Describe how `resource` differs from its locked snapshot."""
     details: list[str] = []
     if entry.backend != resource.backend:
@@ -273,11 +273,11 @@ def _update_details(resource: PlannedResource, entry: LockEntry, bound_fingerpri
     return "; ".join(details)
 
 
-def _update_bound_details(resource: PlannedResource, baseline: PlannedResource) -> str:
+def _update_bound_details(resource: BoundResource, baseline: BoundResource) -> str:
     """Describe how `resource` differs from `baseline`."""
     details: list[str] = []
-    if baseline.inferred.kind != resource.inferred.kind:
-        details.append(f"kind {baseline.inferred.kind.value} -> {resource.inferred.kind.value}")
+    if baseline.resource.kind != resource.resource.kind:
+        details.append(f"kind {baseline.resource.kind.value} -> {resource.resource.kind.value}")
     if baseline.backend != resource.backend:
         details.append(f"backend {baseline.backend} -> {resource.backend}")
     if baseline.region != resource.region:

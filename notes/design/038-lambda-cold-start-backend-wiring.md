@@ -89,8 +89,8 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from skaal.binding.model import Target
-from skaal.inference.model import ResourceKind
+from skaal.resources import Target
+from skaal.resources import ResourceKind
 
 
 class StoreBindingRef(BaseModel):

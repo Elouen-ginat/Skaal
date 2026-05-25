@@ -29,7 +29,7 @@ from skaal.deploy.gcp._where import (
     cloud_run_console_url,
     cloud_tasks_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class CloudTasksWorkerSynth(CloudRunSynth):
@@ -59,13 +59,13 @@ class CloudTasksWorkerSynth(CloudRunSynth):
     )
 
     def _timeout_s(self, ctx: SynthContext[GcpConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.timeout_s:
             return int(overrides.timeout_s)
         return ctx.config.cloud_run_job_defaults.timeout_s
 
     def _memory(self, ctx: SynthContext[GcpConfig]) -> str:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.memory_mb:
             return f"{overrides.memory_mb}Mi"
         return ctx.config.cloud_run_job_defaults.memory
@@ -74,7 +74,7 @@ class CloudTasksWorkerSynth(CloudRunSynth):
         cfg = ctx.config.cloud_tasks
         location = ctx.env.region or cfg.location
         queue = gcp.cloudtasks.Queue(
-            f"{ctx.pulumi_name}-queue",
+            _queue_pulumi_name(ctx),
             location=location,
             rate_limits=gcp.cloudtasks.QueueRateLimitsArgs(
                 max_dispatches_per_second=cfg.max_dispatches_per_second,
@@ -95,7 +95,7 @@ class CloudTasksWorkerSynth(CloudRunSynth):
         scaffold: CloudRunScaffold,
         pre: PreScaffold,
     ) -> tuple[Any, ...]:
-        if scaffold.service_account is None:
+        if scaffold.service_account_email is None:
             return ()
         # Allow the Cloud Tasks service agent to invoke the worker.
         invoker_binding = gcp.cloudrunv2.ServiceIamMember(
@@ -103,9 +103,16 @@ class CloudTasksWorkerSynth(CloudRunSynth):
             location=scaffold.service.location,
             name=scaffold.service.name,
             role="roles/run.invoker",
-            member=pulumi.Output.concat("serviceAccount:", scaffold.service_account.email),
+            member=pulumi.Output.concat("serviceAccount:", scaffold.service_account_email),
         )
         return (invoker_binding,)
+
+
+def _queue_pulumi_name(ctx: SynthContext[GcpConfig]) -> str:
+    """Return a Cloud Tasks-safe Pulumi name that avoids underscores."""
+    sanitized = "".join(char if char.isalnum() else "-" for char in ctx.pulumi_name.lower())
+    collapsed = "-".join(part for part in sanitized.split("-") if part)
+    return f"{collapsed or 'skaal'}-queue"
 
 
 __all__ = ["CloudTasksWorkerSynth"]

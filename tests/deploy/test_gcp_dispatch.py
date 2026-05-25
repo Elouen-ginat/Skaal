@@ -7,10 +7,10 @@ import pytest
 pytest.importorskip("pulumi_gcp")
 pytest.importorskip("pulumi_docker")
 
-from skaal.binding.model import Target
 from skaal.binding.registry import REGISTRY
 from skaal.deploy import DeployTarget, get_target
 from skaal.deploy.gcp import TARGET, GcpConfig, GcpTarget
+from skaal.resources import Target
 
 
 def test_gcp_target_satisfies_deploy_target_protocol() -> None:
@@ -58,20 +58,19 @@ def test_gcp_target_default_config_is_typed() -> None:
 
 
 def test_gcp_target_config_overlays_env_options() -> None:
-    from skaal.binding.model import BackendConfig, Environment
+    from skaal.deploy.gcp import GcpEnvConfig
+    from skaal.deploy.gcp._config import BigQueryConfig, CloudRunConfig
+    from skaal.resources import Environment
 
     env = Environment(
+        project="test",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={
-            "gcp": BackendConfig(
-                options={
-                    "cloud_run_defaults": {"memory": "1Gi", "timeout_s": 600},
-                    "bigquery": {"location": "EU"},
-                }
-            )
-        },
+        gcp=GcpEnvConfig(
+            cloud_run_defaults=CloudRunConfig(memory="1Gi", timeout_s=600),
+            bigquery=BigQueryConfig(location="EU"),
+        ),
     )
     cfg = TARGET.config_for(env)
     assert isinstance(cfg, GcpConfig)
@@ -83,29 +82,30 @@ def test_gcp_target_config_overlays_env_options() -> None:
 
 
 def test_gcp_target_stack_config_wires_project_and_region() -> None:
-    from skaal.binding.model import BackendConfig, Environment
+    from skaal.resources import Environment
 
     env = Environment(
+        project="acme-prod",
         name="prod",
         target=Target.GCP,
         region="us-central1",
-        backends={"gcp": BackendConfig(project="acme-prod")},
     )
     config = TARGET.stack_config(env)
     assert config == {"gcp:project": "acme-prod", "gcp:region": "us-central1"}
 
 
-def test_gcp_target_stack_config_falls_back_to_env_project(
+def test_gcp_target_stack_config_uses_env_project(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from skaal.binding.model import Environment
+    """`Environment.project` is the single source of the GCP project id."""
+    from skaal.resources import Environment
 
-    env = Environment(name="prod", target=Target.GCP, region="us-central1")
-    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "acme-from-env")
+    env = Environment(project="acme-prod", name="prod", target=Target.GCP, region="us-central1")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "ignored-env-var")
 
     config = TARGET.stack_config(env)
 
-    assert config == {"gcp:project": "acme-from-env", "gcp:region": "us-central1"}
+    assert config == {"gcp:project": "acme-prod", "gcp:region": "us-central1"}
 
 
 def test_gcp_target_lookup_returns_callable_or_none() -> None:

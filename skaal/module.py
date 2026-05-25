@@ -22,9 +22,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast, overload
 
-from skaal.inference.model import (
-    BlueprintResource,
+from skaal.permissions.verbs import Permission, PermissionVerb
+from skaal.resources import (
     Overrides,
+    Resource,
     ResourceKind,
     SchemaRef,
     SourceLocation,
@@ -44,6 +45,7 @@ from skaal.types.invoke import AuthClaims
 from skaal.types.protocols import AsyncPublishTarget
 
 if TYPE_CHECKING:
+    from skaal.decorators import ComputeRef, ResourceIdentifier, StorageResource
     from skaal.schedule import Cron, Every
     from skaal.secrets import SecretRegistry
     from skaal.topic import Topic
@@ -94,7 +96,7 @@ class _HasDunderName:
     __name__: str
 
 
-def _attach_inferred(target: Any, inferred: BlueprintResource) -> None:
+def _attach_inferred(target: Any, inferred: Resource) -> None:
     """Attach the inference-layer `InferredResource` to a decorated object.
 
     `__skaal_inferred__` is the single contract every consumer (runtime,
@@ -118,7 +120,7 @@ def _attach_owner(target: Any, owner: Module) -> None:
 def _inferred_kind(obj: Any) -> ResourceKind | None:
     """Return the `ResourceKind` recorded on ``obj`` by `_attach_inferred`."""
     inferred = getattr(obj, "__skaal_inferred__", None)
-    if isinstance(inferred, BlueprintResource):
+    if isinstance(inferred, Resource):
         return inferred.kind
     return None
 
@@ -164,7 +166,7 @@ class Module:
             return
         for obj in vars(source_module).values():
             inferred = getattr(obj, "__skaal_inferred__", None)
-            if not isinstance(inferred, BlueprintResource):
+            if not isinstance(inferred, Resource):
                 continue
             if inferred.source.module != module_name:
                 continue
@@ -239,8 +241,8 @@ class Module:
 
         See `skaal.decorators.external` for the contract: the decorated
         class must declare a `Backend` type-pin via its second generic
-        parameter; ``name`` indexes into ``[env.<name>.backends]`` in
-        `skaal.toml` for the connection string.
+        parameter; ``name`` becomes the resource's `external_name` so
+        the bind/deploy layers can recognise it as user-supplied.
         """
         from skaal.decorators import connect as _external_dec
 
@@ -263,6 +265,12 @@ class Module:
         circuit_breaker: CircuitBreaker | None = ...,
         rate_limit: RateLimit | None = ...,
         bulkhead: Bulkhead | None = ...,
+        reads: tuple[StorageResource, ...] | None = ...,
+        writes: tuple[StorageResource, ...] | None = ...,
+        invokes: tuple[ComputeRef, ...] | None = ...,
+        admins: tuple[StorageResource, ...] | None = ...,
+        identity: ComputeRef | str | None = ...,
+        suppress: tuple[ResourceIdentifier, ...] | None = ...,
         secrets: list[SecretRef] | None = ...,
     ) -> F: ...
 
@@ -275,6 +283,12 @@ class Module:
         circuit_breaker: CircuitBreaker | None = ...,
         rate_limit: RateLimit | None = ...,
         bulkhead: Bulkhead | None = ...,
+        reads: tuple[StorageResource, ...] | None = ...,
+        writes: tuple[StorageResource, ...] | None = ...,
+        invokes: tuple[ComputeRef, ...] | None = ...,
+        admins: tuple[StorageResource, ...] | None = ...,
+        identity: ComputeRef | str | None = ...,
+        suppress: tuple[ResourceIdentifier, ...] | None = ...,
         secrets: list[SecretRef] | None = ...,
     ) -> Callable[[F], F]: ...
 
@@ -286,6 +300,12 @@ class Module:
         circuit_breaker: CircuitBreaker | None = None,
         rate_limit: RateLimit | None = None,
         bulkhead: Bulkhead | None = None,
+        reads: tuple[StorageResource, ...] | None = None,
+        writes: tuple[StorageResource, ...] | None = None,
+        invokes: tuple[ComputeRef, ...] | None = None,
+        admins: tuple[StorageResource, ...] | None = None,
+        identity: ComputeRef | str | None = None,
+        suppress: tuple[ResourceIdentifier, ...] | None = None,
         secrets: list[SecretRef] | None = None,
     ) -> F | Callable[[F], F]:
         """Register a function with optional resilience policies.
@@ -301,12 +321,29 @@ class Module:
             circuit_breaker=circuit_breaker,
             rate_limit=rate_limit,
             bulkhead=bulkhead,
+            reads=reads,
+            writes=writes,
+            invokes=invokes,
+            admins=admins,
+            identity=identity,
+            suppress=suppress,
         )
 
         def decorator(fn: F) -> F:
             ref = outer(fn)
             _attach_owner(ref, self)
             if secrets:
+                permissions = ref.overrides.permissions.with_explicit(
+                    *(
+                        Permission(verb=PermissionVerb.READ, target=ref_obj.source_id)
+                        for ref_obj in secrets
+                    )
+                )
+                overrides = ref.overrides.model_copy(update={"permissions": permissions})
+                ref.overrides = overrides
+                ref.__skaal_inferred__ = ref.__skaal_inferred__.model_copy(
+                    update={"overrides": overrides}
+                )
                 for ref_obj in secrets:
                     self.secret(ref_obj)
             self._functions[fn.__name__] = ref
@@ -342,8 +379,8 @@ class Module:
         from skaal.decorators import _resilience as _build_resilience
 
         def decorator(fn: F) -> F:
-            inferred = BlueprintResource(
-                id=BlueprintResource.id_for(fn),
+            inferred = Resource(
+                id=Resource.id_for(fn),
                 kind=ResourceKind.JOB,
                 source=SourceLocation.from_object(fn),
                 overrides=Overrides(
@@ -401,8 +438,8 @@ class Module:
                 backend=pinned_token.name if pinned_token is not None else None,
                 channel_buffer=buffer,
             )
-            inferred = BlueprintResource(
-                id=BlueprintResource.id_for(cls),
+            inferred = Resource(
+                id=Resource.id_for(cls),
                 kind=ResourceKind.CHANNEL,
                 source=SourceLocation.from_object(cls),
                 schema_=SchemaRef.from_class(cls),  # pyright: ignore[reportCallIssue]
@@ -499,8 +536,8 @@ class Module:
         """Register a background function triggered on a time-based schedule."""
 
         def decorator(fn: F) -> F:
-            inferred = BlueprintResource(
-                id=BlueprintResource.id_for(fn),
+            inferred = Resource(
+                id=Resource.id_for(fn),
                 kind=ResourceKind.SCHEDULE,
                 source=SourceLocation.from_object(fn),
                 overrides=Overrides(

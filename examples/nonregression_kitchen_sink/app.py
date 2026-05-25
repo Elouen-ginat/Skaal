@@ -220,3 +220,18 @@ async def http_healthz() -> dict[str, str]:
 
 
 app.mount("/", api)
+
+
+app.env("local", target="local")
+
+# `prod` opts into Aurora Serverless v2 for Postgres (ADR 043 §7.4) so the
+# non-regression deploy lands inside the Phase 13 budget on a clean account.
+from skaal.deploy.aws import AwsEnvConfig, PostgresConfig  # noqa: E402
+
+app.env(
+    "prod",
+    target="aws",
+    project="kitchen-sink",
+    region="us-east-1",
+    aws=AwsEnvConfig(postgres=PostgresConfig(flavor="aurora_serverless_v2")),
+)

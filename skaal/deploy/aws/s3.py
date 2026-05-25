@@ -1,7 +1,7 @@
 """S3 synth class — emit one `aws.s3.BucketV2` per `BLOB` resource.
 
-Configuration tunables live in `AwsConfig.s3`; override via
-``[env.<name>.backends.aws.options.s3]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.s3`; override them in the
+typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from skaal.deploy._protocol import (
 )
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.aws._where import AWS_S3_BUCKET, WHERE_PRIMARY, s3_console_url
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class S3Synth(SynthModule[AwsConfig]):
@@ -44,7 +44,11 @@ class S3Synth(SynthModule[AwsConfig]):
 
     def synthesize(self, ctx: SynthContext[AwsConfig]) -> SynthResult:
         cfg = ctx.config.s3
-        bucket = aws.s3.BucketV2(ctx.pulumi_name, tags=ctx.tags)
+        # `force_destroy` is configurable via `AwsEnvConfig.s3.force_destroy`
+        # (default `True`). Without it `destroy` returns `BucketNotEmpty` on
+        # any non-empty bucket and the bucket is orphaned — bucket names are
+        # account-global, so a stuck name blocks the next deploy.
+        bucket = aws.s3.BucketV2(ctx.pulumi_name, force_destroy=cfg.force_destroy, tags=ctx.tags)
         sse = aws.s3.BucketServerSideEncryptionConfigurationV2(
             f"{ctx.pulumi_name}-sse",
             bucket=bucket.id,

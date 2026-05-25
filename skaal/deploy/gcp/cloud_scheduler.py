@@ -25,7 +25,7 @@ from skaal.deploy.gcp._where import (
     cloud_run_console_url,
     cloud_scheduler_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 from skaal.schedule import Cron, Every
 
 
@@ -62,7 +62,7 @@ class CloudSchedulerSynth(CloudRunSynth):
         pre: PreScaffold,
     ) -> tuple[Any, ...]:
         cfg = ctx.config.cloud_scheduler
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         schedule = self._cron_expression(overrides.trigger, fallback=cfg.fallback_schedule)
         target_uri = pulumi.Output.concat(
             scaffold.service.uri, f"/_skaal/schedule/{ctx.resource_slug}"
@@ -71,9 +71,9 @@ class CloudSchedulerSynth(CloudRunSynth):
             "uri": target_uri,
             "http_method": cfg.http_method,
         }
-        if scaffold.service_account is not None:
+        if scaffold.service_account_email is not None:
             http_target_kwargs["oidc_token"] = gcp.cloudscheduler.JobHttpTargetOidcTokenArgs(
-                service_account_email=scaffold.service_account.email,
+                service_account_email=scaffold.service_account_email,
             )
         job = gcp.cloudscheduler.Job(
             f"{ctx.pulumi_name}-job",

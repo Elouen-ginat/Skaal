@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import quote
 
 from skaal.deploy._protocol import ConsoleUrlResolver
+from skaal.resources import ResourceKind
 
 StackMapping = Mapping[str, Any]
 
@@ -157,6 +158,23 @@ GCP_CONSOLE_URLS: dict[str, ConsoleUrlResolver] = {
     GCP_CLOUDTASKS_QUEUE: cloud_tasks_console_url,
 }
 
+GCP_RESOURCE_TYPE_PREFERENCES: dict[ResourceKind, tuple[str, ...]] = {
+    ResourceKind.STORE: (GCP_FIRESTORE_DATABASE,),
+    ResourceKind.BLOB: (GCP_STORAGE_BUCKET,),
+    ResourceKind.RELATIONAL: (
+        GCP_SQL_INSTANCE,
+        GCP_BIGQUERY_DATASET,
+        GCP_BIGQUERY_TABLE,
+        GCP_SECRETMANAGER_SECRET,
+    ),
+    ResourceKind.SECRET: (GCP_SECRETMANAGER_SECRET,),
+    ResourceKind.CHANNEL: (GCP_PUBSUB_TOPIC,),
+    ResourceKind.FUNCTION: (GCP_CLOUDRUN_SERVICE,),
+    ResourceKind.ASGI_SERVICE: (GCP_CLOUDRUN_SERVICE,),
+    ResourceKind.SCHEDULE: (GCP_CLOUDSCHEDULER_JOB, GCP_CLOUDRUN_SERVICE),
+    ResourceKind.JOB: (GCP_CLOUDTASKS_QUEUE, GCP_CLOUDRUN_SERVICE),
+}
+
 
 __all__ = [
     "GCP_BIGQUERY_DATASET",
@@ -167,6 +185,7 @@ __all__ = [
     "GCP_CONSOLE_URLS",
     "GCP_FIRESTORE_DATABASE",
     "GCP_PUBSUB_TOPIC",
+    "GCP_RESOURCE_TYPE_PREFERENCES",
     "GCP_SECRETMANAGER_SECRET",
     "GCP_SQL_INSTANCE",
     "GCP_STORAGE_BUCKET",

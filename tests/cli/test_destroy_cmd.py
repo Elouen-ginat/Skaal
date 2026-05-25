@@ -25,20 +25,12 @@ _FIXTURE = textwrap.dedent(
     @app.expose()
     async def greet(name: str) -> dict[str, str]:
         return {"hello": name}
+
+
+    app.env("local", target="local")
+    app.env("prod", target="aws", project="destroy-fixture", region="us-east-1")
     """
 )
-
-
-_SKAAL_TOML = textwrap.dedent(
-    """
-    [env.local]
-    target = "local"
-
-    [env.prod]
-    target = "aws"
-    region = "us-east-1"
-    """
-).lstrip()
 
 
 @pytest.fixture
@@ -47,7 +39,6 @@ def fixture_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     pkg_dir.mkdir()
     (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
     (pkg_dir / "app.py").write_text(_FIXTURE, encoding="utf-8")
-    (tmp_path / "skaal.toml").write_text(_SKAAL_TOML, encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.chdir(tmp_path)
     sys.modules.pop("destroy_fixture_pkg", None)

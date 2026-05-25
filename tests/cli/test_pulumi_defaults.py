@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
-from skaal.cli._pulumi import apply_pulumi_defaults
+from skaal.cli._pulumi import apply_pulumi_defaults, pulumi_backend_url_for_dir
 
 
 @pytest.fixture
@@ -91,3 +91,14 @@ def test_caller_set_backend_wins(
     apply_pulumi_defaults(Console(quiet=True))
 
     assert os.environ["PULUMI_BACKEND_URL"] == "s3://my-state-bucket"
+
+
+def test_backend_url_for_dir_uses_windows_safe_file_url(tmp_path: Path) -> None:
+    expected = tmp_path.resolve().as_posix()
+    actual = pulumi_backend_url_for_dir(tmp_path)
+
+    if os.name == "nt":
+        assert actual == f"file://{expected}"
+        assert not actual.startswith("file:///")
+    else:
+        assert actual == tmp_path.resolve().as_uri()

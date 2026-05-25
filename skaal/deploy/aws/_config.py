@@ -1,29 +1,22 @@
-"""Typed configuration for the AWS deploy target.
+"""Typed configuration for the AWS deploy target (ADR 043 §4.2).
 
 Every numeric / string default the AWS synth modules apply lives in one
-of the pydantic models below. The aggregating `AwsConfig` exposes the
-full tree, and `AwsConfig.from_env(env)` overlays values from
-``env.backends["aws"].options`` in ``skaal.toml`` — that is the canonical
-way for users to override defaults without touching `skaal/` source.
+of the pydantic models below. The aggregating `AwsEnvConfig` exposes the
+full tree to the user via `Environment.aws`:
 
-Example ``skaal.toml`` overlay:
+```python
+from skaal.deploy.aws import AwsEnvConfig, LambdaConfig, PostgresConfig
 
-```toml
-[env.prod]
-target = "aws"
-region = "us-east-1"
-
-[env.prod.backends.aws.options.lambda_defaults]
-memory_mb = 1024
-timeout_s = 60
-log_retention_days = 30
-
-[env.prod.backends.aws.options.postgres]
-instance_class = "db.t3.medium"
-allocated_storage_gb = 100
-
-[env.prod.backends.aws.options.iam.policies]
-dynamodb = "arn:aws:iam::123456789:policy/SkaalDynamoDBRestricted"
+app.env(
+    "prod",
+    target="aws",
+    project="acme",
+    region="us-east-1",
+    aws=AwsEnvConfig(
+        lambda_=LambdaConfig(memory_mb=1024, timeout_s=60, log_retention_days=30),
+        postgres=PostgresConfig(instance_class="db.t3.medium"),
+    ),
+)
 ```
 
 Synth modules read these fields off `ctx.config.<section>`; there are no
@@ -32,10 +25,9 @@ magic constants left in the synth code itself.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict
 
 from skaal.deploy._protocol import TargetConfig
 
@@ -45,19 +37,14 @@ _LAMBDA_TRUST_POLICY = (
 )
 
 
-_DEFAULT_POLICIES: Mapping[str, str] = {
-    "dynamodb": "arn:aws:iam::aws:policy/AmazonDynamoDBFullAccess",
-    "s3": "arn:aws:iam::aws:policy/AmazonS3FullAccess",
-    "postgres": "arn:aws:iam::aws:policy/AmazonRDSDataFullAccess",
-    "redis": "arn:aws:iam::aws:policy/AmazonElastiCacheFullAccess",
-    "redis-channel": "arn:aws:iam::aws:policy/AmazonElastiCacheFullAccess",
-    "sqs": "arn:aws:iam::aws:policy/AmazonSQSFullAccess",
-    "aws-secrets-manager": "arn:aws:iam::aws:policy/SecretsManagerReadWrite",
-}
-
-
 class IamConfig(TargetConfig):
-    """IAM scaffold knobs for Lambda-shaped resources."""
+    """IAM scaffold knobs for Lambda-shaped resources.
+
+    Per-resource grants are derived from inferred permissions by
+    `skaal.iam.iam_role_for`; this config only holds the trust policy
+    and the CloudWatch-logs managed-policy ARN used when Skaal creates
+    a fresh execution role.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -65,7 +52,6 @@ class IamConfig(TargetConfig):
     basic_execution_role_arn: str = (
         "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
     )
-    policies: Mapping[str, str] = Field(default_factory=lambda: dict(_DEFAULT_POLICIES))
 
 
 class EcrConfig(TargetConfig):
@@ -112,6 +98,11 @@ class S3Config(TargetConfig):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     sse_algorithm: Literal["AES256", "aws:kms"] = "AES256"
+    # Allow `pulumi destroy` to delete buckets that still hold objects.
+    # Defaults to `True` so a deploy that succeeded is always destroyable
+    # in dev / non-regression flows; flip to `False` for prod envs where
+    # accidental data loss is the bigger risk.
+    force_destroy: bool = True
     env_var_prefix: str = "SKAAL_BUCKET_"
 
 
@@ -120,15 +111,22 @@ class SecretsConfig(TargetConfig):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    # Seconds Secrets Manager keeps a deleted secret in PENDING_DELETION.
+    # 0 skips the window entirely so re-deploys with the same name work
+    # immediately; any value 7-30 enables AWS recovery. Default is 0
+    # because the secret name is deterministic per resource and a stuck
+    # PENDING_DELETION blocks the next deploy.
+    recovery_window_in_days: int = 0
     env_var_prefix: str = "SKAAL_SECRET_"
     env_var_suffix: str = "_ARN"
 
 
 class PostgresConfig(TargetConfig):
-    """Defaults for `aws.rds.Instance` Postgres resources."""
+    """Defaults for AWS Postgres resources (`aws.rds.Instance` or Aurora)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    flavor: Literal["rds_instance", "aurora_serverless_v2"] = "rds_instance"
     engine_version: str = "16"
     instance_class: str = "db.t3.micro"
     allocated_storage_gb: int = 20
@@ -137,6 +135,9 @@ class PostgresConfig(TargetConfig):
     publicly_accessible: bool = False
     skip_final_snapshot: bool = True
     manage_master_user_password: bool = False
+    serverless_v2_min_capacity: float = 0.0
+    serverless_v2_max_capacity: float = 1.0
+    serverless_v2_seconds_until_auto_pause: int = 3600
     env_var_prefix: str = "SKAAL_DB_"
 
 
@@ -187,12 +188,11 @@ class EventBridgeConfig(TargetConfig):
     fallback_schedule_expression: str = "rate(1 day)"
 
 
-class AwsConfig(TargetConfig):
-    """Aggregated AWS target config — every sub-config is overrideable via TOML.
+class AwsEnvConfig(TargetConfig):
+    """Aggregated AWS env config — every sub-config is a typed pydantic model.
 
-    Constructed once per `Environment` via
-    `AwsTarget.config_for(env) → AwsConfig.from_env(env)`; synth functions
-    read fields off `ctx.config.<section>`.
+    Constructed once per `Environment` via `Environment.aws`; synth
+    functions read fields off `ctx.config.<section>`.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -210,9 +210,13 @@ class AwsConfig(TargetConfig):
     eventbridge: EventBridgeConfig = EventBridgeConfig()
 
 
+AwsConfig = AwsEnvConfig
+
+
 __all__ = [
     "ApiGatewayConfig",
     "AwsConfig",
+    "AwsEnvConfig",
     "DynamoDBConfig",
     "EcrConfig",
     "EventBridgeConfig",

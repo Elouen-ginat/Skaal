@@ -4,18 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from skaal.binding.model import Plan, PlannedResource
+from skaal.resources import BoundPlan, BoundResource
 
 
 @dataclass(frozen=True)
 class SourceMatch:
     """One resolved trace result."""
 
-    resource: PlannedResource
+    resource: BoundResource
     matched_text: str
 
 
-def resolve_trace(needle: str, bound: Plan) -> SourceMatch:
+def resolve_trace(needle: str, bound: BoundPlan) -> SourceMatch:
     """Resolve `needle` against the current bound plan.
 
     Args:
@@ -30,18 +30,18 @@ def resolve_trace(needle: str, bound: Plan) -> SourceMatch:
     """
     resources = bound.resources
     for resource in resources:
-        if needle == resource.inferred.id:
-            return SourceMatch(resource=resource, matched_text=resource.inferred.id)
+        if needle == resource.resource.id:
+            return SourceMatch(resource=resource, matched_text=resource.resource.id)
 
-    matches = [resource for resource in resources if resource.inferred.id in needle]
-    best_match: PlannedResource | None = (
-        max(matches, key=lambda resource: len(resource.inferred.id)) if matches else None
+    matches = [resource for resource in resources if resource.resource.id in needle]
+    best_match: BoundResource | None = (
+        max(matches, key=lambda resource: len(resource.resource.id)) if matches else None
     )
     if best_match is not None:
-        return SourceMatch(resource=best_match, matched_text=best_match.inferred.id)
+        return SourceMatch(resource=best_match, matched_text=best_match.resource.id)
 
     known_ids = ", ".join(
-        [resource.inferred.id for resource in resources[:5]]
+        [resource.resource.id for resource in resources[:5]]
         + (["..."] if len(resources) > 5 else [])
     )
     raise ValueError(

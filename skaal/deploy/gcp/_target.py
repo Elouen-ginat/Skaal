@@ -11,14 +11,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, ClassVar
 
-from skaal.binding.model import Target
 from skaal.deploy._base_target import BaseDeployTarget
 from skaal.deploy._protocol import TargetConfig
 from skaal.deploy.gcp._config import GcpConfig
 from skaal.deploy.gcp._project import resolve_gcp_project
+from skaal.resources import Target
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment
+    from skaal.resources import Environment
 
 
 class GcpTarget(BaseDeployTarget):

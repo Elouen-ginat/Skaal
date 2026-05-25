@@ -4,34 +4,53 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
-from starlette.requests import Request
-from starlette.responses import JSONResponse
+from skaal._optional import optional_import
+from skaal.runtime.local._starlette_types import (
+    HttpEndpoint,
+    JSONResponseFactory,
+    RequestLike,
+    ResponseLike,
+    StarletteResponseModule,
+)
 
 if TYPE_CHECKING:
-    from skaal.binding.model import PlannedResource
+    from skaal.resources import BoundResource
     from skaal.runtime.local.runtime import LocalRuntime
 
 
-def register(runtime: LocalRuntime, bound: PlannedResource, target: Any) -> None:
+class _JobCallable(Protocol):
+    async def __call__(self, **kwargs: object) -> object: ...
+
+
+def register(runtime: LocalRuntime, bound: BoundResource, target: object | None) -> None:
     if target is None:
         return
     if bound.backend != "asyncio":
         from skaal.errors import RuntimeAdapterMissing
 
         raise RuntimeAdapterMissing(f"job/{bound.backend}")
+    if not callable(target):
+        raise TypeError(f"Expected callable job target for {bound.resource.id!r}.")
 
-    bare: str = bound.inferred.source.bare_name
-    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    responses_mod = cast(
+        StarletteResponseModule,
+        optional_import("starlette.responses", extra="serve", feature="local runtime"),
+    )
+    json_response: JSONResponseFactory = responses_mod.JSONResponse
+
+    bare: str = bound.resource.source.bare_name
+    queue: asyncio.Queue[dict[str, object]] = asyncio.Queue()
     runtime.state.job_queues[bare] = queue
     worker_task: asyncio.Task[None] | None = None
+    job_target = cast(_JobCallable, target)
 
     async def _worker() -> None:
         while True:
-            payload: dict[str, Any] = await queue.get()
+            payload = await queue.get()
             try:
-                await target(**payload)
+                await job_target(**payload)
             except Exception:
                 pass
             finally:
@@ -47,17 +66,24 @@ def register(runtime: LocalRuntime, bound: PlannedResource, target: Any) -> None
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await worker_task
 
-    async def endpoint(request: Request) -> JSONResponse:
-        payload: Any
+    async def endpoint(request: RequestLike) -> ResponseLike:
+        payload_obj: object
         try:
-            payload = await request.json()
+            payload_obj = cast(object, await request.json())
         except Exception:
-            payload = {}
-        if not isinstance(payload, dict):
-            payload = {"value": payload}
-        await queue.put(cast(dict[str, Any], payload))
-        return JSONResponse({"enqueued": bare})
+            payload_obj = {}
+        await queue.put(_coerce_payload(payload_obj))
+        return json_response({"enqueued": bare})
 
-    runtime.add_route(f"/_jobs/{bare}/enqueue", endpoint, method="POST")
+    typed_endpoint: HttpEndpoint = endpoint
+    runtime.add_route(f"/_jobs/{bare}/enqueue", typed_endpoint, method="POST")
     runtime.add_startup_hook(_startup)
     runtime.add_shutdown_hook(_shutdown)
+
+
+def _coerce_payload(value: object) -> dict[str, object]:
+    if isinstance(value, dict):
+        raw = cast(dict[object, object], value)
+        if all(isinstance(key, str) for key in raw):
+            return cast(dict[str, object], raw)
+    return {"value": value}

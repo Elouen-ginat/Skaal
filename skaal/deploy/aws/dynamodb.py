@@ -1,7 +1,7 @@
 """DynamoDB synth class — emit one `aws.dynamodb.Table` per `STORE` resource.
 
-Configuration tunables live in `AwsConfig.dynamodb`; override via
-``[env.<name>.backends.aws.options.dynamodb]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.dynamodb`; override them in
+the typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from skaal.deploy._protocol import (
 )
 from skaal.deploy.aws._config import AwsConfig
 from skaal.deploy.aws._where import AWS_DYNAMODB_TABLE, WHERE_PRIMARY, dynamodb_console_url
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class DynamoDBSynth(SynthModule[AwsConfig]):

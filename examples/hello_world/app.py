@@ -55,3 +55,7 @@ async def list_counts() -> dict[str, Any]:
     """Return all counters and their values."""
     entries = await Counts.list()
     return {"counts": dict(entries)}
+
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="hello-world", region="us-east-1")

@@ -133,4 +133,8 @@ async def list_sessions_route() -> dict[str, Any]:
 
 app.mount("/", api)
 
+
+app.env("local", target="local")
+app.env("prod", target="aws", project="session-cache", region="us-east-1")
+
 __all__ = ["api", "app"]

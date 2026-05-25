@@ -1,10 +1,9 @@
 """APIGW + Lambda synth class — `aws.apigatewayv2.Api` fronting a Lambda image.
 
 Used for `ASGI_SERVICE` resources (`app.mount(path, asgi_app)`).
-Configuration tunables live in `AwsConfig.apigw` (route shape, stage) and
-`AwsConfig.lambda_defaults.asgi_*` (timeout/memory ASGI overrides);
-override either via ``[env.<name>.backends.aws.options.apigw]`` or
-``[env.<name>.backends.aws.options.lambda_defaults]`` in `skaal.toml`.
+Configuration tunables live in `AwsEnvConfig.apigw` (route shape, stage)
+and `AwsEnvConfig.lambda_defaults.asgi_*` (timeout/memory ASGI overrides);
+override them in the typed `aws=` config passed to `app.env(...)`.
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ from skaal.deploy.aws._where import (
     apigw_console_url,
     lambda_console_url,
 )
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind
 
 
 class ApigwLambdaSynth(LambdaSynth):
@@ -56,13 +55,13 @@ class ApigwLambdaSynth(LambdaSynth):
     )
 
     def _timeout_s(self, ctx: SynthContext[AwsConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         if overrides.timeout_s:
             return int(overrides.timeout_s)
         return ctx.config.lambda_defaults.asgi_timeout_s
 
     def _memory_mb(self, ctx: SynthContext[AwsConfig]) -> int:
-        overrides = ctx.resource.inferred.overrides
+        overrides = ctx.resource.resource.overrides
         return overrides.memory_mb or ctx.config.lambda_defaults.asgi_memory_mb
 
     def _event_source(

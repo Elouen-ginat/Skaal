@@ -42,14 +42,13 @@ from typing import (
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from skaal.backends._base import Backend
-from skaal.binding.model import Target
 from skaal.binding.registry import lookup, lookup_token
 from skaal.deploy.models import SkaalTags
 from skaal.errors import UnknownBackendError
-from skaal.inference.model import ResourceKind
+from skaal.resources import ResourceKind, Target
 
 if TYPE_CHECKING:
-    from skaal.binding.model import Environment, Plan, PlannedResource
+    from skaal.resources import BoundPlan, BoundResource, Environment
 
 
 class TargetConfig(BaseModel):
@@ -75,7 +74,7 @@ class SynthResult:
 
     Attributes:
         resource_id: The bound resource id this synth produced (mirrors
-            ``ctx.resource.inferred.id``); the driver keys the peer table
+            ``ctx.resource.resource.id``); the driver keys the peer table
             on this value.
         primary: The principal Pulumi resource (e.g. the
             ``aws.dynamodb.Table`` for a DynamoDB synth). Compute synth
@@ -144,29 +143,34 @@ class SynthContext(Generic[ConfigT]):
             resources here when they need to.
         resource: The bound resource being synthesised.
         env: The active `Environment` (carries `region`, `target`, and
-            `backends` for externals).
+            typed per-target config for externals).
         build_dir: The directory `build_artefacts(...)` wrote to.
         resource_slug: The filesystem-safe slug used as both the per-Lambda
             artefact subdirectory and the Pulumi resource-name prefix.
         peers: Mapping of resource-id → already-synthesised `SynthResult`.
             Storage kinds are synthesised before compute kinds so a
             compute synth sees every storage peer in `peers`.
+        state: Per-stack mutable synthesis cache shared across every
+            resource context in the current stack walk. Compute synths
+            memoize shared IAM bundles here so a shared
+            `RuntimeIdentity` reuses one provider principal.
         config: The typed config tree for this target — overridable via
-            `Environment.backends[<target_name>].options` from `skaal.toml`.
+            the environment's typed target config.
     """
 
-    bound: Plan
-    resource: PlannedResource
+    bound: BoundPlan
+    resource: BoundResource
     env: Environment
     build_dir: Path
     resource_slug: str
     peers: Mapping[str, SynthResult]
     config: ConfigT
+    state: dict[str, object] = field(default_factory=lambda: cast(dict[str, object], {}))
 
     @property
     def resource_id(self) -> str:
-        """Convenience accessor for ``self.resource.inferred.id``."""
-        return self.resource.inferred.id
+        """Convenience accessor for ``self.resource.resource.id``."""
+        return self.resource.resource.id
 
     @property
     def tags(self) -> dict[str, str]:
@@ -385,7 +389,7 @@ class DeployTarget(Protocol):
         """Load the typed config for `env`, overlaying any TOML overrides."""
         ...
 
-    def stack_name(self, bound: Plan, env: Environment) -> str:
+    def stack_name(self, bound: BoundPlan, env: Environment) -> str:
         """The Pulumi stack name to use for `(bound, env)`."""
         ...
 
