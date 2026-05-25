@@ -98,6 +98,11 @@ class S3Config(TargetConfig):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     sse_algorithm: Literal["AES256", "aws:kms"] = "AES256"
+    # Allow `pulumi destroy` to delete buckets that still hold objects.
+    # Defaults to `True` so a deploy that succeeded is always destroyable
+    # in dev / non-regression flows; flip to `False` for prod envs where
+    # accidental data loss is the bigger risk.
+    force_destroy: bool = True
     env_var_prefix: str = "SKAAL_BUCKET_"
 
 
@@ -106,6 +111,12 @@ class SecretsConfig(TargetConfig):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    # Seconds Secrets Manager keeps a deleted secret in PENDING_DELETION.
+    # 0 skips the window entirely so re-deploys with the same name work
+    # immediately; any value 7-30 enables AWS recovery. Default is 0
+    # because the secret name is deterministic per resource and a stuck
+    # PENDING_DELETION blocks the next deploy.
+    recovery_window_in_days: int = 0
     env_var_prefix: str = "SKAAL_SECRET_"
     env_var_suffix: str = "_ARN"
 

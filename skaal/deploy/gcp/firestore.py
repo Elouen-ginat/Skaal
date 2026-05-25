@@ -51,20 +51,20 @@ class FirestoreSynth(SynthModule[GcpConfig]):
         # Prefer the active environment's region so Firestore lives next to
         # Cloud Run; fall back to the configured Firestore default (a
         # multi-region like ``nam5``) only when ``env.region`` is unset.
-        # `deletion_policy="DELETE"` is required: pulumi-gcp defaults to
-        # `"ABANDON"`, which removes the resource from Pulumi state on
-        # `destroy` without calling the GCP delete API — the database lives
-        # on. That orphan then collides with the next deploy because
-        # Firestore database ids are project-global and not adoptable.
-        # `delete_protection_state` is also pinned to disabled so destroy
-        # isn't blocked by the server-side guard.
+        # `deletion_policy` / `delete_protection_state` are configurable
+        # via `GcpEnvConfig.firestore.*` (defaults `"DELETE"` and
+        # `"DELETE_PROTECTION_DISABLED"`). The pulumi-gcp default
+        # `"ABANDON"` would silently leak the database on destroy —
+        # Firestore database ids are project-global and not adoptable, so
+        # an orphan blocks the next deploy with `Error 409: Database
+        # already exists`.
         database = gcp.firestore.Database(
             ctx.pulumi_name,
             name=ctx.resource_slug,
             location_id=ctx.env.region or cfg.location_id,
             type=cfg.type_,
-            deletion_policy="DELETE",
-            delete_protection_state="DELETE_PROTECTION_DISABLED",
+            deletion_policy=cfg.deletion_policy,
+            delete_protection_state=cfg.delete_protection_state,
         )
         env_key = f"{cfg.env_var_prefix}{ctx.slug_key}"
         return SynthResult(

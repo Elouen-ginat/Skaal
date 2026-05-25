@@ -97,6 +97,18 @@ class FirestoreConfig(TargetConfig):
 
     location_id: str = "nam5"
     type_: Literal["FIRESTORE_NATIVE", "DATASTORE_MODE"] = "FIRESTORE_NATIVE"
+    # `pulumi destroy` only calls the GCP DeleteDatabase API when
+    # `deletion_policy="DELETE"`. With the pulumi-gcp default
+    # `"ABANDON"`, destroy silently leaks the database — and Firestore
+    # database ids are project-global and not adoptable, so the next
+    # deploy 409s. Default `"DELETE"` mirrors S3 `force_destroy` and
+    # GCS `force_destroy`: a successful deploy is fully destroyable.
+    deletion_policy: Literal["DELETE", "ABANDON"] = "DELETE"
+    # Pin the server-side delete guard off so destroy is not blocked
+    # even when a user toggles protection through another channel.
+    delete_protection_state: Literal["DELETE_PROTECTION_DISABLED", "DELETE_PROTECTION_ENABLED"] = (
+        "DELETE_PROTECTION_DISABLED"
+    )
     env_var_prefix: str = "SKAAL_TABLE_"
 
 
@@ -108,6 +120,10 @@ class GcsConfig(TargetConfig):
     location: str = "US"
     storage_class: Literal["STANDARD", "NEARLINE", "COLDLINE", "ARCHIVE"] = "STANDARD"
     uniform_bucket_level_access: bool = True
+    # Mirrors `S3Config.force_destroy`. Defaults to `True` so destroy
+    # works even when the bucket still holds objects; bucket names are
+    # project-global so a stuck non-empty bucket blocks re-deploy.
+    force_destroy: bool = True
     env_var_prefix: str = "SKAAL_BUCKET_"
 
 

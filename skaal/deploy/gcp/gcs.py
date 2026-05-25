@@ -44,16 +44,16 @@ class GcsSynth(SynthModule[GcpConfig]):
 
     def synthesize(self, ctx: SynthContext[GcpConfig]) -> SynthResult:
         cfg = ctx.config.gcs
-        # `force_destroy=True` lets `destroy` delete the bucket even when
-        # it still holds objects. Without it pulumi-gcp returns the bucket's
-        # not-empty error and the bucket is left as orphaned state that
-        # collides with the next deploy (bucket names are project-global).
+        # `force_destroy` is configurable via `GcpEnvConfig.gcs.force_destroy`
+        # (default `True`). Without it a non-empty bucket fails destroy and
+        # the bucket is orphaned — bucket names are project-global so a
+        # stuck name blocks re-deploy.
         bucket = gcp.storage.Bucket(
             ctx.pulumi_name,
             location=cfg.location,
             storage_class=cfg.storage_class,
             uniform_bucket_level_access=cfg.uniform_bucket_level_access,
-            force_destroy=True,
+            force_destroy=cfg.force_destroy,
             labels=ctx.tags,
         )
         env_key = f"{cfg.env_var_prefix}{ctx.slug_key}"

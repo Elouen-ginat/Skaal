@@ -131,7 +131,9 @@ class PostgresSynth(SynthModule[AwsConfig]):
             special=False,
         )
         secret = aws.secretsmanager.Secret(
-            f"{ctx.pulumi_name}-secret", recovery_window_in_days=0, tags=ctx.tags
+            f"{ctx.pulumi_name}-secret",
+            recovery_window_in_days=ctx.config.secrets.recovery_window_in_days,
+            tags=ctx.tags,
         )
         secret_version = aws.secretsmanager.SecretVersion(
             f"{ctx.pulumi_name}-secret-version",

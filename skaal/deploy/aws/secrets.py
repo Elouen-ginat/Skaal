@@ -48,14 +48,14 @@ class SecretsManagerSynth(SynthModule[AwsConfig]):
 
     def synthesize(self, ctx: SynthContext[AwsConfig]) -> SynthResult:
         cfg = ctx.config.secrets
-        # `recovery_window_in_days=0` skips Secrets Manager's 30-day
-        # PENDING_DELETION window so `destroy` removes the secret
-        # immediately. Without this the name stays reserved for 30 days
-        # and the next deploy fails with `InvalidRequestException: You
-        # can't create this secret because a secret with this name is
-        # already scheduled for deletion.`
+        # `recovery_window_in_days` is configurable via
+        # `AwsEnvConfig.secrets.recovery_window_in_days` (default `0`).
+        # The Secrets Manager default (30) would block re-deploys for 30
+        # days because the deterministic secret name stays reserved.
         secret = aws.secretsmanager.Secret(
-            ctx.pulumi_name, recovery_window_in_days=0, tags=ctx.tags
+            ctx.pulumi_name,
+            recovery_window_in_days=cfg.recovery_window_in_days,
+            tags=ctx.tags,
         )
         env_key = f"{cfg.env_var_prefix}{ctx.slug_key}{cfg.env_var_suffix}"
         return SynthResult(
