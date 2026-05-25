@@ -195,3 +195,23 @@ def test_aws_iam_action_tables_never_widen_to_full_access() -> None:
         for action in verbs.values():
             for entry in action.actions:
                 assert "FullAccess" not in entry
+
+
+def test_iam_role_for_sanitizes_identity_ids_for_aws_role_names() -> None:
+    mounted = _planned(qualname="todos.mount(/)", kind=ResourceKind.ASGI_SERVICE, backend="lambda")
+    plan = BoundPlan(app="svc", environment="prod", resources=(mounted,))
+    identity = RuntimeIdentity(
+        id=mounted.resource.id,
+        bound_to=(mounted.resource.id,),
+    )
+
+    planned = iam_role_for(
+        identity,
+        {mounted.resource.id: mounted},
+        ctx=_context(plan, mounted),
+    )
+
+    assert planned.role is not None
+    role_name = asyncio.get_event_loop().run_until_complete(planned.role.name.future())
+    assert role_name == "skaal-app.main-todos.mount-role"
+    assert len(role_name) <= 64

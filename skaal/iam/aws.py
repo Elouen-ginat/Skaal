@@ -12,6 +12,7 @@ permissions. No managed `*FullAccess` policies are attached here.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import OrderedDict
 from collections.abc import Mapping
@@ -166,7 +167,16 @@ def _resource_name_for(resource: BoundResource) -> str:
 
 
 def _identity_name(identity_id: str) -> str:
-    return identity_id.replace(":", "-").replace("_", "-").lower()
+    sanitized = "".join(
+        char.lower() if char.isalnum() or char in {"_", "+", "=", ",", ".", "@", "-"} else "-"
+        for char in identity_id
+    )
+    collapsed = "-".join(part for part in sanitized.split("-") if part) or "skaal"
+    if len(collapsed) <= 53:
+        return collapsed
+    digest = hashlib.sha1(collapsed.encode("utf-8"), usedforsecurity=False).hexdigest()[:6]
+    head = collapsed[:46]
+    return f"{head}-{digest}"
 
 
 def _role_name_from_arn(arn: str) -> str:
