@@ -5,7 +5,7 @@ function with full resilience policies, job, two schedule kinds, sub-module
 composition) on top of the GCP deploy path: Cloud Run + Firestore +
 Cloud SQL + GCS + Cloud Scheduler + Pub/Sub.
 
-See `test_gcp_deploy` for the rationale behind the wrapper-module env override.
+See `test_gcp_deploy` for the rationale behind the in-place env override.
 """
 
 from __future__ import annotations
@@ -38,22 +38,20 @@ def _skaal_toml(project: str, region: str) -> str:
     ).lstrip()
 
 
-def _gcp_env_wrapper(project: str, region: str) -> str:
+def _gcp_env_override(project: str, region: str) -> str:
     return textwrap.dedent(
-        f'''
-        """Test-only wrapper that re-targets the example's `prod` env at GCP."""
+        f"""
+        # Test-only override: re-target `prod` at GCP for non-regression runs.
+        from skaal.binding import Environment as _SkaalEnvironment
+        from skaal.resources import Target as _SkaalTarget
 
-        from app.app import app
-        from skaal.binding import Environment
-        from skaal.resources import Target
-
-        app.envs["prod"] = Environment(
+        app.envs["prod"] = _SkaalEnvironment(
             name="prod",
-            target=Target.GCP,
+            target=_SkaalTarget.GCP,
             project={project!r},
             region={region!r},
         )
-        '''
+        """
     ).lstrip()
 
 
@@ -75,12 +73,11 @@ def test_kitchen_sink_gcp_deploy(tmp_path: Path) -> None:
         example="nonregression_kitchen_sink",
         skaal_toml=_skaal_toml(project, region),
         env_name="prod",
-        app_spec="wrapper:app",
+        app_spec="app.app:app",
         target="gcp",
         deploy_budget_seconds=900,
         gcp_project=project,
-        # Ship the wrapper as a package (see `test_gcp_deploy` for rationale).
-        extra_files={"wrapper/__init__.py": _gcp_env_wrapper(project, region)},
+        append_files={"app/app.py": _gcp_env_override(project, region)},
     ) as stack:
         base_url = find_endpoint_url(stack.deploy_stdout, marker="run.app")
 
