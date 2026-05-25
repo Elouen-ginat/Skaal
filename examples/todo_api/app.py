@@ -253,4 +253,17 @@ app.mount("/", api)
 
 
 app.env("local", target="local")
-app.env("prod", target="aws", project="todos", region="us-east-1")
+
+# `prod` opts into Aurora Serverless v2 for Postgres (ADR 043 §7.4): RDS Instance
+# provisioning runs ~6 min on a clean account; the Aurora Serverless v2 fast path
+# brings it down to ~2 min so the example finishes inside the Phase 13 4-minute
+# budget without users having to know about RDS flavors.
+from skaal.deploy.aws import AwsEnvConfig, PostgresConfig  # noqa: E402
+
+app.env(
+    "prod",
+    target="aws",
+    project="todos",
+    region="us-east-1",
+    aws=AwsEnvConfig(postgres=PostgresConfig(flavor="aurora_serverless_v2")),
+)
