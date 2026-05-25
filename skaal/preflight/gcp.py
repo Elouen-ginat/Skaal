@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -64,9 +65,21 @@ def preflight_gcp_target(bound: BoundPlan, env: Environment) -> None:
 
 
 def _ensure_docker_artifact_registry_auth(env: Environment) -> None:
-    """Write an ADC-backed Docker auth entry for Artifact Registry."""
+    """Wire Docker's auth for Artifact Registry from ADC.
+
+    Picks between two equivalent approaches based on the runtime config:
+
+    - When Docker has a global `credsStore` set (Docker Desktop's default on
+      every platform) and `docker-credential-gcloud` is on `PATH`, register
+      `credHelpers[hostname] = "gcloud"`. This is required because Docker
+      Desktop's `credsStore: "desktop"` preempts the per-host `auths` entries
+      below — the push still hits the desktop credential helper first and the
+      OAuth token Skaal writes is ignored.
+    - Otherwise, embed an ADC-backed OAuth token directly in `auths[hostname]`
+      so deploys work on pure-ADC CI runners that do not have the gcloud CLI
+      installed (the original ADR 043 §6.4 intent).
+    """
     hostname = f"{env.region}-docker.pkg.dev" if env.region else "us-docker.pkg.dev"
-    token = _artifact_registry_access_token()
     config_path = _docker_config_path()
     config = _load_docker_config(config_path)
 
@@ -74,18 +87,42 @@ def _ensure_docker_artifact_registry_auth(env: Environment) -> None:
     cred_helpers = (
         cast(dict[str, str], raw_cred_helpers) if isinstance(raw_cred_helpers, dict) else {}
     )
-    cred_helpers.pop(hostname, None)
+    raw_auths = config.get("auths")
+    auths = cast(dict[str, object], raw_auths) if isinstance(raw_auths, dict) else {}
+
+    if _should_use_gcloud_cred_helper(config):
+        cred_helpers[hostname] = "gcloud"
+        auths.pop(hostname, None)
+    else:
+        cred_helpers.pop(hostname, None)
+        token = _artifact_registry_access_token()
+        auths[hostname] = {"auth": _docker_basic_auth("oauth2accesstoken", token)}
+
     if cred_helpers:
         config["credHelpers"] = cred_helpers
     else:
         config.pop("credHelpers", None)
-
-    raw_auths = config.get("auths")
-    auths = cast(dict[str, object], raw_auths) if isinstance(raw_auths, dict) else {}
-    auths[hostname] = {"auth": _docker_basic_auth("oauth2accesstoken", token)}
-    config["auths"] = auths
+    if auths:
+        config["auths"] = auths
+    else:
+        config.pop("auths", None)
 
     _write_docker_config(config_path, config)
+
+
+def _should_use_gcloud_cred_helper(config: dict[str, object]) -> bool:
+    """Return True when Docker Desktop's `credsStore` requires the gcloud helper.
+
+    Docker Desktop sets `credsStore` (typically `"desktop"`) globally and the
+    desktop credential daemon intercepts pushes before Docker consults the
+    per-host `auths` entries — Skaal's OAuth token would never be used. The
+    workaround is to register `gcloud` as the per-host credential helper, which
+    `gcloud auth configure-docker` does and which Docker Desktop honors. Only
+    fall back to it when `docker-credential-gcloud` is actually on `PATH`.
+    """
+    if not isinstance(config.get("credsStore"), str):
+        return False
+    return shutil.which("docker-credential-gcloud") is not None
 
 
 def _artifact_registry_access_token() -> str:
