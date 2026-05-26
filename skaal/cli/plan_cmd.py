@@ -13,11 +13,11 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from skaal.api import PlanDiff, diff_plan, render_plan_diff_markdown
+from skaal.api import PlanDiff, diff_plan, load_app, load_plan, render_plan_diff_markdown
 from skaal.binding import LockFile
+from skaal.settings import get_settings
 
 from ._errors import cli_error_boundary
-from ._load import load_app, load_plan, resolve_lock_path
 from ._params import Argument, Option
 from ._permissions import permission_warnings_by_resource
 
@@ -63,7 +63,7 @@ def plan(
     skaal_app = load_app(target)
     warning_map = permission_warnings_by_resource(skaal_app)
     loaded_plan = load_plan(skaal_app, env_name, fallback_env="local")
-    lock = LockFile.load(resolve_lock_path())
+    lock = LockFile.load(get_settings().resolve_lock())
     diff = diff_plan(loaded_plan.bound, lock)
     if output_format is PlanOutputFormat.GITHUB_MARKDOWN:
         typer.echo(_render_markdown(diff, warning_map))

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import aiosqlite
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.backends._native_types import (
     AsyncpgPoolProtocol,
     BigQueryClientProtocol,
@@ -66,23 +66,33 @@ else:
         min_size: int,
         max_size: int,
     ) -> AsyncpgPoolProtocol:
-        asyncpg = optional_import("asyncpg", extra="postgres")
+        asyncpg = optional_import("asyncpg", extra=SkaalExtra.POSTGRES)
         return cast(
             AsyncpgPoolProtocol,
             await asyncpg.create_pool(dsn, min_size=min_size, max_size=max_size),
         )
 
     def _redis_client_from_url(url: str) -> RedisNativeClient:
-        aioredis = optional_import("redis.asyncio", extra="redis", feature="Redis backend")
+        aioredis = optional_import(
+            "redis.asyncio",
+            extra=SkaalExtra.REDIS,
+            feature="Redis backend",
+        )
         return cast(RedisNativeClient, aioredis.from_url(url, decode_responses=True))
 
     def _dynamodb_client(region: str) -> DynamoDbClientProtocol:
-        boto3 = optional_import("boto3", extra="dynamodb", feature="DynamoDB backend")
+        boto3 = optional_import(
+            "boto3",
+            extra=SkaalExtra.DYNAMODB,
+            feature="DynamoDB backend",
+        )
         return cast(DynamoDbClientProtocol, boto3.client("dynamodb", region_name=region))
 
     def _firestore_transactional(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
         firestore = optional_import(
-            "google.cloud.firestore", extra="firestore", feature="Firestore backend"
+            "google.cloud.firestore",
+            extra=SkaalExtra.FIRESTORE,
+            feature="Firestore backend",
         )
         return cast(Callable[[Any], Any], firestore.transactional(fn))
 
@@ -524,7 +534,11 @@ class PostgresBackend:
         return f"(value #> '{{{path}}}')"
 
     async def connect(self) -> None:
-        asyncpg = optional_import("asyncpg", extra="postgres", feature="Postgres backend")
+        asyncpg = optional_import(
+            "asyncpg",
+            extra=SkaalExtra.POSTGRES,
+            feature="Postgres backend",
+        )
 
         self._pool = await _create_asyncpg_pool(
             self.dsn,
@@ -878,7 +892,11 @@ class PostgresBackend:
         *,
         ttl: float | None = None,
     ) -> Any:
-        asyncpg = optional_import("asyncpg", extra="postgres", feature="Postgres backend")
+        asyncpg = optional_import(
+            "asyncpg",
+            extra=SkaalExtra.POSTGRES,
+            feature="Postgres backend",
+        )
 
         await self._ensure_connected()
         try:
@@ -1305,9 +1323,15 @@ class RedisBackend:
         ttl: float | None = None,
         max_retries: int = 64,
     ) -> Any:
-        aioredis = optional_import("redis.asyncio", extra="redis", feature="Redis backend")
+        aioredis = optional_import(
+            "redis.asyncio",
+            extra=SkaalExtra.REDIS,
+            feature="Redis backend",
+        )
         redis_exceptions = optional_import(
-            "redis.exceptions", extra="redis", feature="Redis backend"
+            "redis.exceptions",
+            extra=SkaalExtra.REDIS,
+            feature="Redis backend",
         )
         RedisConnectionError = redis_exceptions.ConnectionError
 
@@ -1813,7 +1837,9 @@ class FirestoreBackend:
     def _get_client(self) -> FirestoreClientProtocol:
         if self._client is None:
             firestore = optional_import(
-                "google.cloud.firestore", extra="firestore", feature="Firestore backend"
+                "google.cloud.firestore",
+                extra=SkaalExtra.FIRESTORE,
+                feature="Firestore backend",
             )
             kwargs: dict[str, Any] = {"database": self.database}
             if self.project is not None:
@@ -2138,7 +2164,9 @@ class FirestoreBackend:
     ) -> Any:
         def _apply() -> Any:
             g_exc = optional_import(
-                "google.api_core.exceptions", extra="firestore", feature="Firestore backend"
+                "google.api_core.exceptions",
+                extra=SkaalExtra.FIRESTORE,
+                feature="Firestore backend",
             )
 
             db = self._get_client()
@@ -2231,7 +2259,9 @@ class BigQueryBackend:
     def _get_client(self) -> BigQueryClientProtocol:
         if self._client is None:
             bigquery = optional_import(
-                "google.cloud.bigquery", extra="bigquery", feature="BigQuery backend"
+                "google.cloud.bigquery",
+                extra=SkaalExtra.BIGQUERY,
+                feature="BigQuery backend",
             )
             self._client = bigquery.Client(project=self.project)
         return cast(BigQueryClientProtocol, self._client)
@@ -2253,7 +2283,9 @@ class BigQueryBackend:
     async def ensure_relational_schema(self, model_cls: type) -> None:
         def _create() -> None:
             bigquery = optional_import(
-                "google.cloud.bigquery", extra="bigquery", feature="BigQuery backend"
+                "google.cloud.bigquery",
+                extra=SkaalExtra.BIGQUERY,
+                feature="BigQuery backend",
             )
 
             client = self._get_client()

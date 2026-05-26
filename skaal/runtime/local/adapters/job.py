@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 from typing import TYPE_CHECKING, Protocol, cast
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.runtime.local._starlette_types import (
     HttpEndpoint,
     JSONResponseFactory,
@@ -36,7 +36,11 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: object | None)
 
     responses_mod = cast(
         StarletteResponseModule,
-        optional_import("starlette.responses", extra="serve", feature="local runtime"),
+        optional_import(
+            "starlette.responses",
+            extra=SkaalExtra.SERVE,
+            feature="local runtime",
+        ),
     )
     json_response: JSONResponseFactory = responses_mod.JSONResponse
 

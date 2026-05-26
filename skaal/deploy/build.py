@@ -37,7 +37,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.deploy._naming import resource_slug
 from skaal.deploy.models import (
     Artefact,
@@ -51,7 +51,7 @@ from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind,
 from skaal.runtime.models import RuntimeBindingManifest
 
 if TYPE_CHECKING:
-    from skaal.cli._load import AppSpec
+    from skaal.api._loader import AppSpec
 
 
 _LAMBDA_KINDS: frozenset[ResourceKind] = frozenset(
@@ -600,7 +600,7 @@ class _Jinja2:
     """Thin wrapper around `jinja2.Environment` that surfaces a clean error."""
 
     def __init__(self, template_root: Path) -> None:
-        jinja2 = optional_import("jinja2", extra="deploy", feature="`skaal build`")
+        jinja2 = optional_import("jinja2", extra=SkaalExtra.DEPLOY, feature="`skaal build`")
         # Autoescape is intentionally disabled: the templates render
         # Dockerfiles, Python source, and TOML — not HTML. Escaping would
         # corrupt the output (e.g. mangling `>=` in a dep constraint).

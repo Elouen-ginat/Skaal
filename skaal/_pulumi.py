@@ -1,11 +1,15 @@
-"""Shared Pulumi setup used by `skaal deploy` and `skaal destroy`."""
+"""Shared Pulumi backend defaults used by `skaal.api` and the CLI verbs.
+
+Lives at the top level of the package so the API (which drives Pulumi)
+and the CLI verbs (which only render) can both depend on it without the
+CLI becoming the owner of a helper the API needs.
+"""
 
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
-
-from rich.console import Console
 
 
 def pulumi_backend_url_for_dir(state_dir: Path) -> str:
@@ -21,7 +25,7 @@ def pulumi_backend_url_for_dir(state_dir: Path) -> str:
     return resolved.as_uri()
 
 
-def apply_pulumi_defaults(console: Console) -> None:
+def apply_pulumi_defaults(notify: Callable[[str], None] | None = None) -> None:
     """Set sensible Pulumi defaults so first-time deploys work out of the box.
 
     - ``PULUMI_CONFIG_PASSPHRASE``: defaults to an empty string. Pulumi
@@ -40,6 +44,11 @@ def apply_pulumi_defaults(console: Console) -> None:
       so destroy always finds the stack that deploy created.
 
     Both are applied with ``setdefault`` so caller-provided values win.
+
+    Args:
+        notify: Optional sink for the one informational line emitted when
+            the local filestate backend is activated. The CLI passes
+            ``console.print``; the programmatic API typically omits it.
     """
     if "PULUMI_CONFIG_PASSPHRASE" not in os.environ:
         os.environ["PULUMI_CONFIG_PASSPHRASE"] = ""
@@ -51,9 +60,10 @@ def apply_pulumi_defaults(console: Console) -> None:
         if use_local:
             state_dir.mkdir(parents=True, exist_ok=True)
             os.environ["PULUMI_BACKEND_URL"] = pulumi_backend_url_for_dir(state_dir)
-            console.print(
-                f"[dim]Pulumi state → {state_dir} (set PULUMI_BACKEND_URL to override).[/dim]"
-            )
+            if notify is not None:
+                notify(
+                    f"[dim]Pulumi state → {state_dir} (set PULUMI_BACKEND_URL to override).[/dim]"
+                )
 
 
 __all__ = ["apply_pulumi_defaults", "pulumi_backend_url_for_dir"]

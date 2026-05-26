@@ -308,7 +308,7 @@ Common failures:
 
 - Pulumi CLI or SDKs are not installed.
 - Docker is not installed or not running.
-- `skaal[deploy,aws]`, `skaal[deploy,gcp]`, or the relevant target extras are missing.
+- `skaal[aws-deploy]`, `skaal[gcp-deploy]`, or the relevant target extras are missing.
 - AWS credentials resolve to the wrong account or no credentials are detected.
 - GCP credentials or project selection are missing for the chosen environment.
 - For GCP deploys, Skaal now fails early if the active project is missing required APIs such as Cloud Run, Artifact Registry, Firestore, Pub/Sub, or other services implied by the bound plan.

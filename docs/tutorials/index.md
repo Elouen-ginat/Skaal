@@ -18,7 +18,7 @@ Skaal is easiest to learn as a sequence, not as a reference dump. Each tutorial 
 Install the local runtime:
 
 ```bash
-pip install "skaal[serve]"
+pip install "skaal[local]"
 ```
 
 For the HTTP and upload tutorials, add FastAPI support:
@@ -30,8 +30,8 @@ pip install "skaal[fastapi]"
 For the deploy tutorials, add the deploy extras for your target:
 
 ```bash
-pip install "skaal[deploy,aws]"
-pip install "skaal[deploy,gcp]"
+pip install "skaal[cli,aws-deploy]"
+pip install "skaal[cli,gcp-deploy]"
 ```
 
 What you will be able to do after this track:

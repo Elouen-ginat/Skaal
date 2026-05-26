@@ -10,7 +10,7 @@ import logging
 import os
 from typing import cast
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.errors import SecretMissingError
 from skaal.types.secret import (
     AwsSecretsManagerSession,
@@ -38,7 +38,11 @@ class AwsSecretsManagerResolver:
         if not secret_id:
             return ResolvedSecret(name=spec.name, value=None, provider=self.provider)
 
-        aioboto3 = optional_import("aioboto3", extra="secrets-aws", feature="AWS Secrets Manager")
+        aioboto3 = optional_import(
+            "aioboto3",
+            extra=SkaalExtra.SECRETS_AWS,
+            feature="AWS Secrets Manager",
+        )
 
         if self._session is None:
             self._session = cast(AwsSecretsManagerSession, aioboto3.Session())

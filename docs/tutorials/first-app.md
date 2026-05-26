@@ -49,7 +49,7 @@ This is the smallest useful Skaal shape:
 Install the local server support and start the app:
 
 ```bash
-pip install "skaal[serve]"
+pip install "skaal[local]"
 skaal run counter_app:app --env local
 ```
 

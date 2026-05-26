@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from skaal.cli._pulumi import pulumi_backend_url_for_dir
+from skaal._pulumi import pulumi_backend_url_for_dir
 from tests.nonregression.conftest import (
     DeployedStack,
     SessionStackSpec,

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, cast
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.errors import RuntimeResourceUnresolved
 from skaal.resources import BoundPlan, BoundResource, Resource
 from skaal.runtime.local._starlette_types import (
@@ -73,7 +73,10 @@ def _shutdown_hook_list() -> list[ShutdownHook]:
 
 
 def _uvicorn() -> _UvicornModule:
-    return cast(_UvicornModule, optional_import("uvicorn", extra="serve", feature="`skaal run`"))
+    return cast(
+        _UvicornModule,
+        optional_import("uvicorn", extra=SkaalExtra.SERVE, feature="`skaal run`"),
+    )
 
 
 def _iter_registered_objects(module: Module) -> list[object]:
@@ -159,11 +162,19 @@ class LocalRuntime:
     def build_asgi(self) -> ASGIApp:
         applications_mod = cast(
             StarletteApplicationsModule,
-            optional_import("starlette.applications", extra="serve", feature="local runtime"),
+            optional_import(
+                "starlette.applications",
+                extra=SkaalExtra.SERVE,
+                feature="local runtime",
+            ),
         )
         routing_mod = cast(
             StarletteRoutingModule,
-            optional_import("starlette.routing", extra="serve", feature="local runtime"),
+            optional_import(
+                "starlette.routing",
+                extra=SkaalExtra.SERVE,
+                feature="local runtime",
+            ),
         )
         Starlette = applications_mod.Starlette
         Route = routing_mod.Route

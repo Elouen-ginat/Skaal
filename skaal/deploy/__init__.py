@@ -28,7 +28,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
-from skaal.cli._load import AppSpec
+from skaal.api._loader import AppSpec
 from skaal.deploy._base_target import BaseDeployTarget
 from skaal.deploy._protocol import (
     ConsoleUrlResolver,

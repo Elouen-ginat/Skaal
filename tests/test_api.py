@@ -11,9 +11,8 @@ from typing import Any, cast
 import pytest
 
 from skaal import api
-from skaal.api import _where
+from skaal.api import AppSpec, _where
 from skaal.app import App
-from skaal.cli._load import AppSpec
 from skaal.plugins import Plugin, PluginRegistry
 from skaal.resources import Environment, ResourceKind, Target
 
@@ -485,11 +484,11 @@ def test_deploy_returns_lock_update_without_pulumi(
     calls: list[tuple[bool, bool]] = []
 
     def fake_run_pulumi(**kwargs: Any) -> None:
-        calls.append((bool(kwargs["preview"]), bool(kwargs["yes"])))
+        calls.append((bool(kwargs["preview"]), kwargs["confirm"] is None))
 
     monkeypatch.setattr("skaal.api._commands._run_pulumi", fake_run_pulumi)
 
-    result = api.deploy(target, env_name="prod", preview=True, yes=True)
+    result = api.deploy(target, env_name="prod", preview=True)
 
     assert result.preview is True
     assert result.lock_updated is True
@@ -505,11 +504,11 @@ def test_destroy_uses_pulumi_without_mutating_lock(
     calls: list[bool] = []
 
     def fake_destroy_pulumi(**kwargs: Any) -> None:
-        calls.append(bool(kwargs["yes"]))
+        calls.append(kwargs["confirm"] is None)
 
     monkeypatch.setattr("skaal.api._commands._destroy_pulumi", fake_destroy_pulumi)
 
-    result = api.destroy(target, env_name="prod", yes=True)
+    result = api.destroy(target, env_name="prod")
 
     assert result.stack_name == "api-fixture-prod"
     assert result.build.bound.app == "api-fixture"
@@ -519,10 +518,9 @@ def test_destroy_uses_pulumi_without_mutating_lock(
 def test_doctor_reports_local_environment() -> None:
     report = api.doctor()
 
-    assert report.python_version
-    assert report.aws_auth_source
-    assert report.gcp_auth_source
-    assert report.skaal_version
+    assert report.toolchain.python_version
+    assert report.toolchain.skaal_version
+    assert report.environments == ()
 
 
 def test_init_matches_cli_not_implemented_error() -> None:

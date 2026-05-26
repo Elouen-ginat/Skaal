@@ -45,7 +45,7 @@ async def get_count(name: str) -> dict[str, Any]:
 Run it locally:
 
 ```bash
-pip install "skaal[serve,runtime]"
+pip install "skaal[local]"
 skaal run app:app
 ```
 
@@ -124,9 +124,12 @@ The `0.4.0` cut ships AWS first; GCP follows in a `0.4.x` point release.
 
 ```bash
 pip install skaal                       # base
-pip install "skaal[serve,runtime]"      # local development
-pip install "skaal[deploy,aws,runtime]" # AWS
-pip install "skaal[deploy,gcp,runtime]" # GCP
+pip install "skaal[cli]"                # CLI commands only
+pip install "skaal[local]"              # local development/runtime
+pip install "skaal[runtime,aws]"        # AWS runtime bundle
+pip install "skaal[cli,aws-deploy]"     # AWS CLI/deploy
+pip install "skaal[runtime,gcp]"        # GCP runtime bundle
+pip install "skaal[cli,gcp-deploy]"     # GCP CLI/deploy
 ```
 
 ## Status

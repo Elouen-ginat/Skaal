@@ -12,6 +12,9 @@ from typing import Any
 import pytest
 
 from skaal import App, Store
+from skaal._optional import SkaalExtra
+from skaal.deploy import _registry as registry_module
+from skaal.deploy import program as program_module
 from skaal.deploy import pulumi_program_for
 from skaal.deploy._protocol import SynthContext, SynthResult, TargetConfig
 from skaal.errors import MissingExtraError
@@ -21,6 +24,18 @@ from skaal.resources import Edge, EdgeKind, Environment, LockFile, Target
 def _bound_aws(app: App) -> tuple:
     env = Environment(project="test", name="prod", target=Target.AWS, region="us-east-1")
     return app.plan(env, lock=LockFile()), env
+
+
+def test_deploy_extra_helpers_return_typed_extras() -> None:
+    assert program_module._deploy_extra_for_target(Target.AWS) is SkaalExtra.AWS_DEPLOY
+    assert program_module._deploy_extra_for_target(Target.GCP) is SkaalExtra.GCP_DEPLOY
+    assert program_module._deploy_extra_for_target(Target.LOCAL) is SkaalExtra.DEPLOY
+    assert program_module._deploy_extra_for_modules(["pulumi_gcp"]) is SkaalExtra.GCP_DEPLOY
+    assert program_module._deploy_extra_for_modules(["pulumi_random"]) is SkaalExtra.AWS_DEPLOY
+    assert program_module._deploy_extra_for_modules(["pulumi"]) is SkaalExtra.DEPLOY
+    assert registry_module._deploy_extra_for_target(Target.AWS) is SkaalExtra.AWS_DEPLOY
+    assert registry_module._deploy_extra_for_target(Target.GCP) is SkaalExtra.GCP_DEPLOY
+    assert registry_module._deploy_extra_for_target(Target.LOCAL) is SkaalExtra.DEPLOY
 
 
 def test_pulumi_program_for_returns_callable_without_pulumi(tmp_path: Path) -> None:
@@ -59,7 +74,7 @@ def test_program_invocation_unregistered_target_raises(
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
-    with pytest.raises(MissingExtraError, match="skaal\\[deploy,aws\\]"):
+    with pytest.raises(MissingExtraError, match="skaal\\[aws-deploy\\]"):
         program()
 
 
@@ -90,7 +105,7 @@ def test_program_invocation_extras_missing_raises_missing_extra(
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
-    with pytest.raises(MissingExtraError, match="skaal\\[deploy,aws\\]"):
+    with pytest.raises(MissingExtraError, match="skaal\\[aws-deploy\\]"):
         program()
 
 

@@ -1,12 +1,8 @@
 """`skaal build` — render Pulumi-adjacent artefacts from a plan.
 
-The verb walks ``blueprint → plan`` and feeds the resulting `BoundPlan` into
-`skaal.deploy.build_artefacts`, which writes the per-Lambda Dockerfile,
-handler, bootstrap, and requirements files to ``./.skaal/build/<env>/``.
-
-`skaal build` does not invoke Pulumi; it is pure templating. `skaal
-deploy` runs `build` and then drives the Pulumi Automation API against
-the rendered tree.
+Thin renderer over `skaal.api.build`: parse arguments, call the
+canonical operation, print the rendered result. All command behaviour
+lives in `skaal.api`.
 """
 
 from __future__ import annotations
@@ -17,10 +13,9 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
+from skaal import api
 from skaal.cli._errors import cli_error_boundary
-from skaal.cli._load import load_app, load_plan, resolve_app_spec, resolve_build_out_dir
 from skaal.cli._params import Argument, Option
-from skaal.deploy import build_artefacts
 
 app = typer.Typer(
     help="Render deploy artefacts from a bound plan.",
@@ -72,22 +67,15 @@ def build(
         ),
     ),
 ) -> None:
-    app_spec = resolve_app_spec(target)
-    skaal_app = load_app(app_spec)
-    loaded = load_plan(skaal_app, env_name, fallback_env="local")
-    resolved_out_dir = resolve_build_out_dir(out_dir, loaded.env.name)
-
-    written = build_artefacts(
-        loaded.bound,
-        loaded.env,
-        app_spec,
-        out_dir=resolved_out_dir,
+    result = api.build(
+        target,
+        env_name=env_name,
+        out_dir=out_dir,
         python_version=python_version,
         dev=dev,
     )
-
-    artefact_count = sum(1 for r in loaded.bound.resources if not r.external)
+    artefact_count = sum(1 for r in result.bound.resources if not r.external)
     Console().print(
         f"Built [bold]{artefact_count}[/bold] resource artefact(s) for "
-        f"[cyan]{loaded.env.name}[/cyan] → {written}"
+        f"[cyan]{result.env.name}[/cyan] → {result.build_dir}"
     )

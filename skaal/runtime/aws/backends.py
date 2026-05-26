@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from urllib.parse import quote_plus
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.errors import MissingExtraError, RuntimeWiringError
 from skaal.runtime._registry import RuntimeBackendFactoryContext
 
@@ -22,7 +22,11 @@ if TYPE_CHECKING:
 else:
 
     def _secretsmanager_client(region: str | None) -> AwsSecretsManagerClient:
-        boto3 = optional_import("boto3", extra="aws", feature="Postgres runtime wiring")
+        boto3 = optional_import(
+            "boto3",
+            extra=SkaalExtra.AWS,
+            feature="Postgres runtime wiring",
+        )
         return cast(AwsSecretsManagerClient, boto3.client("secretsmanager", region_name=region))
 
 

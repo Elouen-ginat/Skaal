@@ -12,14 +12,12 @@ from __future__ import annotations
 
 import sys
 import textwrap
-from io import StringIO
 from pathlib import Path
 
 import pytest
-from rich.console import Console
 from typer.testing import CliRunner
 
-from skaal.cli.deploy_cmd import _print_stack_outputs
+from skaal.api._commands import _emit_stack_outputs
 from skaal.cli.main import app as cli_app
 
 runner = CliRunner()
@@ -76,7 +74,7 @@ def test_deploy_fails_clean_when_pulumi_missing(
     assert result.exit_code != 0
     # The CLI's error boundary swallows the traceback; the error string
     # surfaces via the logger.
-    assert "skaal[deploy,aws]" in (result.output or "") or "Pulumi" in (result.output or "")
+    assert "skaal[aws-deploy]" in (result.output or "") or "Pulumi" in (result.output or "")
 
 
 def test_deploy_rejects_local_env(fixture_app: str) -> None:
@@ -86,17 +84,15 @@ def test_deploy_rejects_local_env(fixture_app: str) -> None:
 
 
 def test_print_stack_outputs_renders_values() -> None:
-    buffer = StringIO()
-    console = Console(file=buffer, force_terminal=False, color_system=None)
+    lines: list[str] = []
 
-    _print_stack_outputs(
+    _emit_stack_outputs(
         {
             "public_url": type("OutputValue", (), {"value": "https://example.execute-api.aws"})(),
             "empty": type("OutputValue", (), {"value": None})(),
         },
-        console,
+        lines.append,
     )
 
-    rendered = buffer.getvalue()
-    assert "Stack outputs:" in rendered
-    assert "public_url = https://example.execute-api.aws" in rendered
+    assert lines[0] == "Stack outputs:"
+    assert "public_url = https://example.execute-api.aws" in lines[1]

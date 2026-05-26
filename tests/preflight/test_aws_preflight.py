@@ -261,11 +261,14 @@ def test_preflight_warns_when_rds_service_linked_role_missing(
         iam=_StubIAMClient(service_linked_role_present=False),
     )
 
-    report = preflight_aws_target(bound, env)
+    emitted: list[str] = []
+    report = preflight_aws_target(bound, env, on_output=emitted.append)
     warnings = report.warnings
     assert warnings
     assert any(f.code == "aws.rds.service_linked_role" for f in warnings)
     assert report.blocking == ()
+    # Warnings are routed through the caller's hook, not printed directly.
+    assert any("aws.rds.service_linked_role" in line for line in emitted)
 
 
 def test_preflight_skips_rds_check_when_no_postgres(monkeypatch: pytest.MonkeyPatch) -> None:

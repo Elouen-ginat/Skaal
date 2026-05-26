@@ -14,8 +14,10 @@ from pathlib import Path
 
 import pytest
 
+import skaal._optional as optional_mod
+from skaal.errors import MissingExtraError
 from skaal.resources import Target
-from skaal.settings import load_settings, reset_settings_cache
+from skaal.settings import get_settings
 
 
 def test_pyproject_only_configuration_carries_defaults(
@@ -35,9 +37,9 @@ def test_pyproject_only_configuration_carries_defaults(
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
-    reset_settings_cache()
+    get_settings.cache_clear()
 
-    config = load_settings()
+    config = get_settings()
 
     assert config.app == "examples.counter_api:app"
     assert config.default_environment == "prod"
@@ -64,33 +66,50 @@ def test_environment_variables_override_pyproject(
     monkeypatch.setenv("SKAAL_DEFAULT_TARGET", "aws")
     monkeypatch.setenv("SKAAL_DEFAULT_ENVIRONMENT", "staging")
     monkeypatch.setenv("SKAAL_APP", "examples.hello_world:app")
-    reset_settings_cache()
+    get_settings.cache_clear()
 
-    config = load_settings()
+    config = get_settings()
 
     assert config.app == "examples.hello_world:app"
     assert config.default_environment == "staging"
     assert config.default_target is Target.AWS
 
 
-def test_binding_environment_re_exports_settings_loader(
+def test_settings_skip_dotenv_import_when_env_file_is_absent(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from skaal.binding.environment import load_settings as binding_load_settings
-
-    (tmp_path / "pyproject.toml").write_text(
-        textwrap.dedent(
-            """
-            [tool.skaal]
-            default_environment = "dev"
-            """
-        ).lstrip(),
-        encoding="utf-8",
-    )
+    (tmp_path / "pyproject.toml").write_text("[tool.skaal]\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    reset_settings_cache()
 
-    config = binding_load_settings()
+    def fail_import(name: str) -> object:
+        raise AssertionError(f"unexpected optional import: {name}")
 
-    assert config.default_environment == "dev"
+    monkeypatch.setattr(optional_mod, "import_module", fail_import)
+    get_settings.cache_clear()
+
+    config = get_settings()
+
+    assert config.default_environment is None
+
+
+def test_dotenv_file_requires_dotenv_extra(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text("[tool.skaal]\n", encoding="utf-8")
+    (tmp_path / ".skaal.env").write_text("SKAAL_DEFAULT_ENVIRONMENT=staging\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    real_import_module = optional_mod.import_module
+
+    def fake_import(name: str) -> object:
+        if name == "dotenv":
+            raise ImportError("No module named 'dotenv'")
+        return real_import_module(name)
+
+    monkeypatch.setattr(optional_mod, "import_module", fake_import)
+    get_settings.cache_clear()
+
+    with pytest.raises(MissingExtraError, match=r"skaal\[dotenv\]"):
+        get_settings()

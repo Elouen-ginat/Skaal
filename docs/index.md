@@ -83,7 +83,7 @@ app = <span class="cls">App</span>(<span class="str">"billing"</span>)
 <div class="lp-installstrip">
     <span class="lp-installstrip__lbl">fastest path</span>
     <div class="lp-installstrip__items">
-        <span><code>pip install "skaal[serve]"</code></span>
+        <span><code>pip install "skaal[local]"</code></span>
         <span><code>skaal run examples.counter:app</code></span>
         <span><code>skaal build examples.todo_api:app --env prod</code></span>
         <span><code>skaal deploy examples.todo_api:app --env prod</code></span>

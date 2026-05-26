@@ -5,9 +5,8 @@ from __future__ import annotations
 import typer
 from rich.console import Console
 
-from skaal.api import SourceMatch, resolve_trace
+from skaal.api import SourceMatch, load_app, load_plan, resolve_trace
 from skaal.cli._errors import cli_error_boundary
-from skaal.cli._load import load_app, load_plan
 from skaal.cli._params import Argument, Option
 from skaal.resources import BoundPlan
 

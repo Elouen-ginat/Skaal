@@ -118,7 +118,7 @@ jobs:
               from pathlib import Path
               import os
 
-              from skaal.cli._load import load_app, load_plan
+              from skaal.api import load_app, load_plan
 
               target = os.environ["SKAAL_PLAN_TARGET"]
               env_name = os.environ["SKAAL_PLAN_ENV"]

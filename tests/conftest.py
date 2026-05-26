@@ -19,8 +19,8 @@ def reset_migration_registry() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def reset_skaal_settings_state() -> Iterator[None]:
     """Ensure cached Skaal settings never leak across tests."""
-    from skaal.settings import reset_settings_cache
+    from skaal.settings import get_settings
 
-    reset_settings_cache()
+    get_settings.cache_clear()
     yield
-    reset_settings_cache()
+    get_settings.cache_clear()

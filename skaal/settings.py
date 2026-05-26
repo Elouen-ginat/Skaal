@@ -23,10 +23,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from dotenv import dotenv_values
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
+from skaal._optional import SkaalExtra, optional_import
 from skaal.errors import SkaalConfigError
 from skaal.resources import Target
 
@@ -233,7 +233,14 @@ class DotenvSource(_StaticMappingSource):
 
     def __init__(self, settings_cls: type[BaseSettings]) -> None:
         path = Path(SKAAL_ENV_FILE)
-        data = dotenv_values(path) if path.exists() else {}
+        data: dict[str, str | None] = {}
+        if path.exists():
+            dotenv = optional_import(
+                "dotenv",
+                extra=SkaalExtra.DOTENV,
+                feature=f"loading `{SKAAL_ENV_FILE}`",
+            )
+            data = dotenv.dotenv_values(path)
         normalized = _normalize_env_mapping({str(key): value for key, value in data.items()})
         super().__init__(settings_cls, normalized)
 
@@ -338,6 +345,34 @@ class SkaalSettings(BaseSettings):
         """
         return self.logging
 
+    def resolve_app(self, target: str | None) -> str:
+        """Return an explicit or configured `module:attribute` app target.
+
+        Raises:
+            ValueError: When neither an explicit target nor `[tool.skaal].app`
+                / `SKAAL_APP` is set.
+        """
+        if target is not None:
+            return target
+        if self.app is not None:
+            return self.app
+        raise ValueError(
+            "Missing app target. Pass `module:attribute` explicitly or set "
+            "`[tool.skaal].app` / `SKAAL_APP`."
+        )
+
+    def resolve_env(self, env_name: str | None, *, fallback: str) -> str:
+        """Resolve an environment name from override, config, or `fallback`."""
+        return env_name or self.default_environment or fallback
+
+    def resolve_lock(self, path: Path | None = None) -> Path:
+        """Return the explicit or configured `skaal.lock` path."""
+        return path or self.lock
+
+    def resolve_out_dir(self, out_dir: Path | None, env_name: str) -> Path:
+        """Return the explicit or configured build output directory."""
+        return out_dir or self.out / env_name
+
     @classmethod
     def settings_customise_sources(
         cls,
@@ -360,20 +395,9 @@ def get_settings() -> SkaalSettings:
     """Return the process-wide `SkaalSettings`, evaluating env/pyproject once.
 
     The result is cached so repeated reads are cheap. Tests that mutate env
-    vars must call :func:`reset_settings_cache` to force a re-read.
+    vars must call ``get_settings.cache_clear()`` to force a re-read.
     """
     return SkaalSettings()
-
-
-def load_settings() -> SkaalSettings:
-    """Load `SkaalSettings`. Kept as a thin wrapper for callers that prefer
-    the explicit function form over the cached `get_settings()`."""
-    return get_settings()
-
-
-def reset_settings_cache() -> None:
-    """Drop the cached `SkaalSettings` instance (use in tests after env edits)."""
-    get_settings.cache_clear()
 
 
 __all__ = [
@@ -388,7 +412,5 @@ __all__ = [
     "SkaalSettings",
     "find_pyproject",
     "get_settings",
-    "load_settings",
     "load_skaal_section",
-    "reset_settings_cache",
 ]

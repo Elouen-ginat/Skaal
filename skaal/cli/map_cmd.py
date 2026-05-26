@@ -9,9 +9,8 @@ import typer
 from rich.console import Console
 from rich.tree import Tree
 
-from skaal.api import ResourceMap, ResourceMapEntry
+from skaal.api import ResourceMap, ResourceMapEntry, load_app, load_plan
 from skaal.cli._errors import cli_error_boundary
-from skaal.cli._load import load_app, load_plan
 from skaal.cli._params import Argument, Option
 
 app = typer.Typer(

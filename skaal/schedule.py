@@ -27,7 +27,7 @@ from typing import Annotated, Any, Literal, TypeAlias, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.types import AsyncPublishTarget
 
 # ── Interval parsing ──────────────────────────────────────────────────────────
@@ -264,10 +264,14 @@ def build_apscheduler_trigger(trigger: Schedule, *, timezone: str) -> Any:
         APScheduler trigger instance matching `trigger`.
     """
     cron_module = optional_import(
-        "apscheduler.triggers.cron", extra="runtime", feature="APScheduler triggers"
+        "apscheduler.triggers.cron",
+        extra=SkaalExtra.RUNTIME,
+        feature="APScheduler triggers",
     )
     interval_module = optional_import(
-        "apscheduler.triggers.interval", extra="runtime", feature="APScheduler triggers"
+        "apscheduler.triggers.interval",
+        extra=SkaalExtra.RUNTIME,
+        feature="APScheduler triggers",
     )
 
     if isinstance(trigger, Every):

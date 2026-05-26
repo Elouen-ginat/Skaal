@@ -15,23 +15,56 @@ helper everywhere else: it does the import once and returns the module.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from importlib import import_module
 from types import ModuleType
 
 from skaal.errors import MissingExtraError
 
 
+class SkaalExtra(StrEnum):
+    """One optional dependency key from `[project.optional-dependencies]`."""
+
+    CLI = "cli"
+    DOTENV = "dotenv"
+    SERVE = "serve"
+    RUNTIME = "runtime"
+    MIGRATE = "migrate"
+    RELATIONAL = "relational"
+    SQLITE = "sqlite"
+    REDIS = "redis"
+    POSTGRES = "postgres"
+    DYNAMODB = "dynamodb"
+    FIRESTORE = "firestore"
+    BIGQUERY = "bigquery"
+    PUBSUB = "pubsub"
+    BLOB_S3 = "blob-s3"
+    BLOB_GCS = "blob-gcs"
+    BLOB_FILE = "blob-file"
+    LOCAL = "local"
+    DEPLOY = "deploy"
+    AWS = "aws"
+    AWS_DEPLOY = "aws-deploy"
+    GCP = "gcp"
+    GCP_DEPLOY = "gcp-deploy"
+    FASTAPI = "fastapi"
+    DASH = "dash"
+    EXAMPLES = "examples"
+    SECRETS_AWS = "secrets-aws"
+    SECRETS_GCP = "secrets-gcp"
+
+
 def optional_import(
     module: str,
     *,
-    extra: str,
+    extra: SkaalExtra,
     feature: str | None = None,
 ) -> ModuleType:
     """Import `module` or raise `MissingExtraError` naming the missing extra.
 
     Args:
         module: Fully-qualified dotted module path (e.g. `"redis.asyncio"`).
-        extra: Skaal extra that supplies the dependency (e.g. `"redis"`).
+        extra: Skaal extra that supplies the dependency.
         feature: Optional human-readable label used in the error message;
             defaults to `module`.
 
@@ -46,8 +79,9 @@ def optional_import(
     except ImportError as exc:
         label = feature or module
         raise MissingExtraError(
-            f"{label} requires the {extra!r} extra. Install it with `pip install 'skaal[{extra}]'`."
+            f"{label} requires the {extra.value!r} extra. "
+            f"Install it with `pip install 'skaal[{extra.value}]'`."
         ) from exc
 
 
-__all__ = ["optional_import"]
+__all__ = ["SkaalExtra", "optional_import"]

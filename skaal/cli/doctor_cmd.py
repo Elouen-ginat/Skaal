@@ -1,29 +1,21 @@
-"""`skaal doctor` — check the toolchain is wired up correctly."""
+"""`skaal doctor` — check the toolchain is wired up correctly.
+
+Thin renderer over `skaal.api.doctor`. Probes (Python version, Pulumi /
+Docker location, AWS / GCP auth, GCP project) live in `skaal.api` and
+`skaal.binding._probe`.
+"""
 
 from __future__ import annotations
 
 import logging
-import shutil
-import sys
-from typing import Any
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
-from skaal.binding._probe import (
-    detect_aws_auth,
-    detect_docker_daemon,
-    detect_gcp_auth,
-    resolve_aws_region,
-    resolve_gcp_project,
-)
+from skaal import api
 from skaal.cli._errors import cli_error_boundary
-from skaal.cli._load import load_app, resolve_app_spec
 from skaal.cli._params import Option
-from skaal.errors import SkaalConfigError
-from skaal.resources import Environment, Target
-from skaal.settings import get_settings
 
 app = typer.Typer(
     help="Check the local Skaal toolchain (Python version, Pulumi availability).",
@@ -58,106 +50,67 @@ def doctor(
 ) -> None:
     """Report the local Skaal toolchain status."""
     console = Console()
-    _print_toolchain(console)
-
-    skaal_app = _try_load_app(app_target, console)
-    if skaal_app is None:
-        return
-
-    resolved = env_name or get_settings().env
-    if resolved is not None:
-        if resolved not in skaal_app.envs:
-            valid = ", ".join(sorted(skaal_app.envs)) or "(none)"
-            raise SkaalConfigError(
-                f"environment {resolved!r} not declared on app {skaal_app.name!r}. "
-                f"Defined: {valid}."
-            )
-        _print_environment(console, skaal_app.envs[resolved])
-        return
-
-    for env in skaal_app.envs.values():
-        _print_environment(console, env)
-
-
-def _try_load_app(target: str | None, console: Console) -> Any | None:
     try:
-        spec = resolve_app_spec(target)
-    except Exception:
+        app_spec = api.resolve_app_spec(app_target)
+    except ValueError:
+        app_spec = None
+    report = api.doctor(app=app_spec, env_name=env_name) if app_spec else api.doctor()
+    _print_toolchain(console, report.toolchain)
+    for env_status in report.environments:
+        _print_environment(console, env_status)
+    if app_spec is None:
         console.print(
             "[dim]No app target configured — pass --app or set "
             "[tool.skaal].app to see per-environment info.[/dim]"
         )
-        return None
-    return load_app(spec)
 
 
-def _print_toolchain(console: Console) -> None:
+def _print_toolchain(console: Console, toolchain: api.ToolchainStatus) -> None:
     table = Table(title="Toolchain", title_justify="left", show_header=False, expand=False)
     table.add_column("Tool", style="bold cyan", no_wrap=True)
     table.add_column("Value")
-
-    try:
-        import skaal
-
-        skaal_version = skaal.__version__
-    except Exception as exc:  # pragma: no cover - import failure
-        log.error("Skaal package failed to import: %s", exc)
-        raise typer.Exit(1) from exc
-
-    table.add_row("Python", sys.version.split()[0])
-    table.add_row("Skaal", skaal_version)
-    table.add_row("Pulumi CLI", shutil.which("pulumi") or _missing("not on PATH"))
-    table.add_row("Docker", _docker_status())
+    table.add_row("Python", toolchain.python_version)
+    table.add_row("Skaal", toolchain.skaal_version)
+    table.add_row("Pulumi CLI", toolchain.pulumi_path or _missing("not on PATH"))
+    table.add_row("Docker", _docker_value(toolchain))
     console.print(table)
 
 
-def _docker_status() -> str:
-    state = detect_docker_daemon()
-    path = shutil.which("docker")
-    if state == "running":
-        return f"{path} [dim](daemon up)[/dim]"
-    if state == "not-installed":
+def _docker_value(toolchain: api.ToolchainStatus) -> str:
+    if toolchain.docker_daemon == "running":
+        return f"{toolchain.docker_path} [dim](daemon up)[/dim]"
+    if toolchain.docker_daemon == "not-installed":
         return _missing("not on PATH")
-    return f"{path} [yellow](daemon not running)[/yellow]"
+    return f"{toolchain.docker_path} [yellow](daemon not running)[/yellow]"
 
 
-def _print_environment(console: Console, env: Environment) -> None:
-    title = f"Environment: [bold]{env.name}[/bold]  ([cyan]{env.target.value}[/cyan])"
+def _print_environment(console: Console, env: api.EnvironmentStatus) -> None:
+    title = f"Environment: [bold]{env.env_name}[/bold]  ([cyan]{env.target}[/cyan])"
     table = Table(title=title, title_justify="left", show_header=False, expand=False)
     table.add_column("Setting", style="bold cyan", no_wrap=True)
     table.add_column("Value")
 
-    if env.target is Target.AWS:
-        if env.region:
-            table.add_row("region", f"{env.region} [dim](Environment.region)[/dim]")
-        elif aws_region := resolve_aws_region(None):
-            table.add_row("region", f"{aws_region} [dim](env var)[/dim]")
-        else:
-            table.add_row("region", _missing("not set"))
-        table.add_row("AWS auth", _annotate_auth(detect_aws_auth()))
-    elif env.target is Target.GCP:
+    if env.target == "aws":
         table.add_row("region", env.region or _missing("not set"))
-        table.add_row("GCP project", _gcp_project_value(env, resolve_gcp_project(env)))
-        table.add_row("GCP auth", _annotate_auth(detect_gcp_auth()))
+        table.add_row("AWS auth", _annotate_auth(env.aws_auth_source))
+    elif env.target == "gcp":
+        table.add_row("region", env.region or _missing("not set"))
+        table.add_row(
+            "GCP project",
+            env.gcp_project
+            or _missing("not set — pass `project=` on app.env or export GOOGLE_CLOUD_PROJECT"),
+        )
+        table.add_row("GCP auth", _annotate_auth(env.gcp_auth_source))
     elif env.region:
         table.add_row("region", env.region)
 
     console.print(table)
 
 
-def _annotate_auth(source: str) -> str:
-    """Wrap the canonical ``not-detected`` sentinel from the probes in yellow."""
-    return _missing("not detected") if source == "not-detected" else source
-
-
-def _gcp_project_value(env: Environment, project: str | None) -> str:
-    if project is None:
-        return _missing(
-            f"not set — pass `project=` on app.env({env.name!r}, ...) "
-            "or export GOOGLE_CLOUD_PROJECT"
-        )
-    source = "Environment.project" if env.project else "env var"
-    return f"{project} [dim]({source})[/dim]"
+def _annotate_auth(source: str | None) -> str:
+    if source is None or source == "not-detected":
+        return _missing("not detected")
+    return source
 
 
 def _missing(reason: str) -> str:

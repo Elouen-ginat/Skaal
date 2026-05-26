@@ -7,7 +7,7 @@ import os
 from collections.abc import Awaitable, Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.app import App
 from skaal.errors import MissingExtraError, RuntimeWiringError, SecretMissingError
 from skaal.resources import Resource
@@ -29,7 +29,11 @@ if TYPE_CHECKING:
 else:
 
     def _secretsmanager_client(region: str | None) -> AwsSecretsManagerClient:
-        boto3 = optional_import("boto3", extra="aws", feature="AWS Secrets Manager")
+        boto3 = optional_import(
+            "boto3",
+            extra=SkaalExtra.AWS,
+            feature="AWS Secrets Manager",
+        )
         return cast(AwsSecretsManagerClient, boto3.client("secretsmanager", region_name=region))
 
 

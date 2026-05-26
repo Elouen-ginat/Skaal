@@ -5,7 +5,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from skaal.settings import LogFormat, LoggingSettings, get_settings, reset_settings_cache
+from skaal.settings import LogFormat, LoggingSettings, get_settings
 
 _LEVEL_NAMES = {
     "CRITICAL": logging.CRITICAL,
@@ -95,7 +95,7 @@ def _build_handler(fmt: LogFormat) -> logging.Handler:
 def configure_cli_logging(*, verbose: int, quiet: bool, fmt: LogFormat | None) -> None:
     # Re-read settings on every CLI entry so env-var changes between
     # invocations (notably in tests) take effect.
-    reset_settings_cache()
+    get_settings.cache_clear()
     logging_cfg = get_settings().resolved_logging
 
     resolved_format = _resolve_format(fmt, logging_cfg)

@@ -24,17 +24,23 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     runtime.state.scheduler_started = True
 
     async def _startup() -> None:
-        from skaal._optional import optional_import
+        from skaal._optional import SkaalExtra, optional_import
         from skaal.schedule import Cron, Every
 
         asyncio_mod = optional_import(
-            "apscheduler.schedulers.asyncio", extra="runtime", feature="local schedule adapter"
+            "apscheduler.schedulers.asyncio",
+            extra=SkaalExtra.RUNTIME,
+            feature="local schedule adapter",
         )
         cron_mod = optional_import(
-            "apscheduler.triggers.cron", extra="runtime", feature="local schedule adapter"
+            "apscheduler.triggers.cron",
+            extra=SkaalExtra.RUNTIME,
+            feature="local schedule adapter",
         )
         interval_mod = optional_import(
-            "apscheduler.triggers.interval", extra="runtime", feature="local schedule adapter"
+            "apscheduler.triggers.interval",
+            extra=SkaalExtra.RUNTIME,
+            feature="local schedule adapter",
         )
 
         sched: Any = asyncio_mod.AsyncIOScheduler()

@@ -200,6 +200,7 @@ def filter_unknown_backends(backends: list[str], known: set[str]) -> list[str]:
 - Use descriptive, self-explanatory variable names.
 - Follow existing patterns in the codebase you're modifying.
 - Prefer breaking up complex functions (>20 lines) into smaller, focused functions when it improves readability.
+- Do not add near-one-line helper or wrapper functions unless they are reused or hide a real abstraction boundary; single-use wrappers usually add indirection and confusion instead of clarity.
 - Async-first: prefer async functions for all I/O operations (`aiosqlite`, `asyncpg`, `redis.asyncio`, `httpx`).
 
 ### Testing requirements

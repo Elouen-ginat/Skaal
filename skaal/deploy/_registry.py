@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from threading import Lock
 from typing import TYPE_CHECKING
 
+from skaal._optional import SkaalExtra
 from skaal.errors import SkaalDeployError
 
 if TYPE_CHECKING:
@@ -47,7 +48,9 @@ def get_target(target: Target) -> DeployTarget:
     Triggers lazy plugin discovery on first call so external libs that
     declare a target via the ``skaal.plugins`` entry-point group have a
     chance to register themselves before the lookup decides "no such
-    target".
+    target". On cache miss the matching built-in `skaal.deploy.<target>`
+    package is imported (which registers itself at module top level), so
+    callers do not have to do that themselves.
 
     Raises:
         SkaalDeployError: If no target has been registered for `target`.
@@ -55,12 +58,18 @@ def get_target(target: Target) -> DeployTarget:
     _ensure_plugins_loaded()
     deploy_target = _TARGETS.get(target)
     if deploy_target is None:
+        import contextlib
+        import importlib
+
+        with contextlib.suppress(ImportError):
+            importlib.import_module(f"skaal.deploy.{target.value}")
+        deploy_target = _TARGETS.get(target)
+    if deploy_target is None:
         registered = ", ".join(sorted(t.value for t in _TARGETS)) or "(none)"
         raise SkaalDeployError(
             f"No deploy target registered for {target.value!r}. "
-            f"Registered targets: {registered}. Import the target's "
-            "module (e.g. `import skaal.deploy.aws`) before invoking "
-            "the program callable, or install a plugin that contributes it."
+            f"Registered targets: {registered}. Install the extras for the "
+            f"target (e.g. `skaal[{_deploy_extra_for_target(target).value}]`) or register the target via a plugin."
         )
     return deploy_target
 
@@ -88,6 +97,15 @@ def _reset_for_tests() -> None:
     """Clear the registry — exclusively for use by the test suite."""
     with _LOCK:
         _TARGETS.clear()
+
+
+def _deploy_extra_for_target(target: Target) -> SkaalExtra:
+    """Return the install bundle that enables deploys for `target`."""
+    if target.value == "aws":
+        return SkaalExtra.AWS_DEPLOY
+    if target.value == "gcp":
+        return SkaalExtra.GCP_DEPLOY
+    return SkaalExtra.DEPLOY
 
 
 __all__ = [

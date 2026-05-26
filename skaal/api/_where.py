@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.deploy import get_target
 from skaal.deploy._protocol import ConsoleUrlResolver
 from skaal.errors import SkaalDeployError
@@ -94,7 +94,11 @@ def _stack_name(bound: BoundPlan, env: Environment) -> str:
 
 
 def _load_stack_deployment(bound: BoundPlan, env: Environment, *, stack_name: str) -> StackMapping:
-    auto = optional_import("pulumi.automation", extra="deploy", feature="`skaal where`")
+    auto = optional_import(
+        "pulumi.automation",
+        extra=_deploy_extra_for_target(env.target),
+        feature="`skaal where`",
+    )
 
     project_name = bound.app or "skaal"
     try:
@@ -218,6 +222,15 @@ def _field(container: StackMapping, key: str) -> Any:
     return container.get(key)
 
 
+def _deploy_extra_for_target(target: Target) -> SkaalExtra:
+    """Return the install bundle that enables deploy lookups for `target`."""
+    if target is Target.AWS:
+        return SkaalExtra.AWS_DEPLOY
+    if target is Target.GCP:
+        return SkaalExtra.GCP_DEPLOY
+    return SkaalExtra.DEPLOY
+
+
 def register_console_url(
     target: Target,
     provider_type: str,
@@ -285,20 +298,16 @@ def _resource_type_preferences(target: Target) -> dict[ResourceKind, tuple[str, 
 
 
 def _get_deploy_target_safely(target: Target) -> DeployTarget | None:
-    """Return the registered deploy target, importing the built-in module if needed.
+    """Return the registered deploy target, or None when its extras are missing.
 
-    `skaal where` may be the first deploy-adjacent code path a caller hits.
-    In that case the built-in target package might not have been imported
-    yet, so this helper retries after importing `skaal.deploy.<target>`.
+    `get_target` already imports the built-in `skaal.deploy.<target>` module
+    on cache miss; this helper just turns the "not installed" case into a
+    None so the where-lookup can fall back to the built-in metadata.
     """
     try:
         return get_target(target)
     except SkaalDeployError:
-        try:
-            __import__(f"skaal.deploy.{target.value}")
-            return get_target(target)
-        except (ImportError, SkaalDeployError):
-            return None
+        return None
 
 
 def _builtin_console_url_resolvers(target: Target) -> dict[str, ConsoleUrlResolver]:

@@ -63,7 +63,7 @@ def test_destroy_fails_clean_when_pulumi_missing(
     monkeypatch.setattr(builtins, "__import__", fake_import)
     result = runner.invoke(cli_app, ["destroy", fixture_app, "--env", "prod", "--yes"])
     assert result.exit_code != 0
-    assert "skaal[deploy,aws]" in (result.output or "") or "Pulumi" in (result.output or "")
+    assert "skaal[aws-deploy]" in (result.output or "") or "Pulumi" in (result.output or "")
 
 
 def test_destroy_rejects_local_env(fixture_app: str) -> None:

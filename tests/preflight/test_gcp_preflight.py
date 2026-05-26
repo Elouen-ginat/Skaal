@@ -90,6 +90,44 @@ def test_preflight_gcp_auto_enables_missing_services(monkeypatch: pytest.MonkeyP
     assert enable_calls == [("acme-prod", ("firestore.googleapis.com",))]
 
 
+def test_preflight_gcp_routes_status_through_on_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mid-enablement status updates flow through the caller-supplied hook."""
+    bound, env = _gcp_preflight_app()
+
+    monkeypatch.setattr("skaal.preflight.gcp._gcp_service_usage_client", lambda: object())
+    monkeypatch.setattr(
+        "skaal.preflight.gcp.gcp_disabled_services",
+        lambda client, project, services: ("firestore.googleapis.com",),
+    )
+    monkeypatch.setattr(
+        "skaal.preflight.gcp._ensure_docker_artifact_registry_auth", lambda env: None
+    )
+    monkeypatch.setattr("skaal.preflight.gcp.gcp_batch_enable_services", lambda *a, **k: True)
+
+    emitted: list[str] = []
+    preflight_gcp_target(bound, env, on_output=emitted.append)
+
+    assert any("Enabling missing GCP APIs" in line for line in emitted)
+    assert any("enabled 1 GCP API" in line for line in emitted)
+
+
+def test_preflight_gcp_silent_when_no_on_output_hook(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without a hook nothing is printed — `capsys` stays empty."""
+    bound, env = _gcp_preflight_app()
+
+    monkeypatch.setattr("skaal.preflight.gcp._gcp_service_usage_client", lambda: object())
+    monkeypatch.setattr(
+        "skaal.preflight.gcp.gcp_disabled_services",
+        lambda client, project, services: ("firestore.googleapis.com",),
+    )
+    monkeypatch.setattr(
+        "skaal.preflight.gcp._ensure_docker_artifact_registry_auth", lambda env: None
+    )
+    monkeypatch.setattr("skaal.preflight.gcp.gcp_batch_enable_services", lambda *a, **k: True)
+
+    preflight_gcp_target(bound, env)
+
+
 def test_preflight_gcp_falls_back_to_helpful_error_when_no_permission(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

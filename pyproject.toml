@@ -8,6 +8,12 @@ version = "0.4.0"
 description = "A Python framework where the application code is the infrastructure declaration."
 readme = "README.md"
 license = { file = "LICENSE" }
+authors = [
+  {name = "Elouen Ginat", email = "elouen.ginat@gmail.com"}
+]
+maintainers = [
+  {name = "Elouen Ginat", email = "elouen.ginat@gmail.com"}
+]
 requires-python = ">=3.11"
 keywords = ["infrastructure", "python", "cloud", "deployment", "pulumi", "framework"]
 classifiers = [
@@ -24,27 +30,31 @@ classifiers = [
 dependencies = [
     # The runtime core is intentionally small: only modules that load on
     # `import skaal` (or any path a typical user hits without opting into
-    # cloud / deploy / migrate features) live here. Backend SDKs, cloud
-    # providers, migration tooling, and the local web stack are extras.
+    # cloud / deploy / migrate features) live here. CLI helpers, dotenv
+    # support, backend SDKs, cloud providers, migration tooling, and the
+    # local web stack are extras.
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
     "sqlmodel>=0.0.22",
-    "greenlet>=3.0",
-    "aiosqlite>=0.19",
-    "fsspec>=2025.3.0",
-    "tenacity>=9.1.4",
-    "pybreaker>=1.4.1",
-    "python-dotenv>=1.0",
-    "typer>=0.12",
-    "rich>=13.0",
 ]
 
 [project.urls]
 Homepage = "https://github.com/Elouen-ginat/Skaal"
+Documentation = "https://elouen-ginat.github.io/Skaal/"
 Repository = "https://github.com/Elouen-ginat/Skaal"
 Issues = "https://github.com/Elouen-ginat/Skaal/issues"
+Changelog = "https://github.com/Elouen-ginat/Skaal/releases"
 
 [project.optional-dependencies]
+# ── Operator / configuration surfaces ────────────────────────────────
+cli = [
+    "typer>=0.12",
+    "rich>=13.0",
+]
+dotenv = [
+    "python-dotenv>=1.0",
+]
+
 # ── Local execution / serving ─────────────────────────────────────────
 serve = [
     "uvicorn>=0.29",
@@ -53,6 +63,8 @@ serve = [
 ]
 runtime = [
     "apscheduler>=3.10",
+    "tenacity>=9.1.4",
+    "pybreaker>=1.4.1",
 ]
 migrate = [
     "alembic>=1.13",
@@ -60,12 +72,20 @@ migrate = [
 
 # ── Per-backend extras (fine-grained) ─────────────────────────────────
 # Users can install just the backends they actually use, e.g.
-# `pip install 'skaal[redis,postgres]'`. The cloud bundles below pull
+# `pip install 'skaal[sqlite,redis]'`. The cloud bundles below pull
 # the relevant subset in via self-references.
+relational = [
+    "greenlet>=3.0",
+]
+sqlite = [
+    "skaal[relational]",
+    "aiosqlite>=0.19",
+]
 redis = [
     "redis>=5.0",
 ]
 postgres = [
+    "skaal[relational]",
     "asyncpg>=0.29",
 ]
 dynamodb = [
@@ -86,6 +106,14 @@ blob-s3 = [
 blob-gcs = [
     "gcsfs>=2025.3.0",
 ]
+blob-file = [
+    "fsspec>=2025.3.0",
+]
+
+# ── Local workflow bundles ───────────────────────────────────────────
+local = [
+    "skaal[cli,dotenv,serve,runtime,sqlite,blob-file]",
+]
 
 # ── Deploy machinery ──────────────────────────────────────────────────
 deploy = [
@@ -96,21 +124,28 @@ deploy = [
 ]
 
 # ── Cloud-target bundles ──────────────────────────────────────────────
-# Self-referential extras pull in the backend SDKs each target actually
-# needs, instead of restating every package across `aws` and `gcp`.
+# Runtime bundles stay slim enough for generated images (`skaal[runtime,aws]`
+# / `skaal[runtime,gcp]`), while the `*-deploy` extras layer Pulumi and
+# preflight/operator SDKs on top for local deploy machines.
 aws = [
-    "skaal[deploy,postgres,dynamodb,blob-s3,secrets-aws]",
-    "pulumi-aws>=6.0",
-    "pulumi-random>=4.18",
+    "skaal[postgres,dynamodb,blob-s3,secrets-aws]",
+    "boto3>=1.34",
     "mangum>=0.17",
 ]
+aws-deploy = [
+    "skaal[deploy,aws]",
+    "pulumi-aws>=6.0",
+    "pulumi-random>=4.18",
+]
 gcp = [
-    "skaal[deploy,postgres,firestore,bigquery,pubsub,blob-gcs,secrets-gcp]",
-    "skaal[runtime]",
-    "google-auth>=2.32",
+    "skaal[postgres,firestore,bigquery,pubsub,blob-gcs,secrets-gcp]",
     "google-cloud-storage>=2.16",
-    "google-cloud-service-usage>=1.12",
     "cloud-sql-python-connector[asyncpg]>=1.9",
+]
+gcp-deploy = [
+    "skaal[deploy,gcp]",
+    "google-auth>=2.32",
+    "google-cloud-service-usage>=1.12",
     "pulumi-gcp>=7.0",
 ]
 
@@ -164,8 +199,18 @@ test = [
     # Skaal's GCP deploy preflight uses `google.cloud.service_usage_v1`;
     # ship it in the test group too so unit tests can import the State
     # enum and exception classes without forcing every contributor to
-    # install the full `gcp` extra.
+    # install the full `gcp-deploy` extra.
     "google-cloud-service-usage>=1.12",
+    # Optional runtime / CLI packages stay out of the base install, but
+    # the test suite exercises those surfaces directly.
+    "typer>=0.12",
+    "rich>=13.0",
+    "python-dotenv>=1.0",
+    "greenlet>=3.0",
+    "aiosqlite>=0.19",
+    "fsspec>=2025.3.0",
+    "tenacity>=9.1.4",
+    "pybreaker>=1.4.1",
 ]
 lint = [
     "ruff>=0.8.6",
@@ -193,7 +238,7 @@ dev = [
 ]
 
 [project.scripts]
-skaal = "skaal.cli.main:app"
+skaal = "skaal.cli.entrypoint:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["skaal"]

@@ -12,7 +12,7 @@ import logging
 import os
 from typing import cast
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.errors import SecretMissingError
 from skaal.types.secret import (
     GcpSecretManagerClient,
@@ -61,7 +61,7 @@ class GcpSecretManagerResolver:
 
         secretmanager = optional_import(
             "google.cloud.secretmanager",
-            extra="secrets-gcp",
+            extra=SkaalExtra.SECRETS_GCP,
             feature="GCP Secret Manager",
         )
 

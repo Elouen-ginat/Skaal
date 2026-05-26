@@ -6,13 +6,11 @@ import base64
 import json
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypeAlias, cast
 
-from rich.console import Console
-
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.binding.registry import all_entries
 from skaal.deploy.gcp._project import resolve_gcp_project
 from skaal.errors import SkaalDeployError
@@ -22,6 +20,8 @@ from skaal.resources import BoundPlan, Environment, Target
 if TYPE_CHECKING:
     from google.auth.credentials import Credentials
     from google.cloud import service_usage_v1
+
+OutputHook: TypeAlias = "Callable[[str], None] | None"
 
 __all__ = [
     "gcp_batch_enable_services",
@@ -33,8 +33,14 @@ __all__ = [
 _BASE_GCP_REQUIRED_SERVICES: tuple[str, ...] = ("serviceusage.googleapis.com",)
 
 
-def preflight_gcp_target(bound: BoundPlan, env: Environment) -> None:
-    """Fail fast when the active GCP project or ADC are missing."""
+def preflight_gcp_target(
+    bound: BoundPlan, env: Environment, *, on_output: OutputHook = None
+) -> None:
+    """Fail fast when the active GCP project or ADC are missing.
+
+    Progress messages (API enablement in flight) are sent through
+    `on_output` when supplied; the caller owns rendering.
+    """
     project = resolve_gcp_project(env)
     if not project:
         raise SkaalDeployError(
@@ -46,9 +52,9 @@ def preflight_gcp_target(bound: BoundPlan, env: Environment) -> None:
     required = gcp_required_services(bound)
     missing_services = gcp_disabled_services(client, project, required)
     if missing_services:
-        console = Console()
-        console.print(
-            f"[dim]Enabling missing GCP APIs on {project}: {', '.join(missing_services)}…[/dim]"
+        _emit(
+            on_output,
+            f"[dim]Enabling missing GCP APIs on {project}: {', '.join(missing_services)}...[/dim]",
         )
         enabled = gcp_batch_enable_services(client, project, missing_services)
         if not enabled:
@@ -60,9 +66,15 @@ def preflight_gcp_target(bound: BoundPlan, env: Environment) -> None:
                 "retry, or enable the APIs manually with:\n\n"
                 f"  gcloud services enable {services} --project={project}\n"
             )
-        console.print(f"[green]✓[/green] enabled {len(missing_services)} GCP API(s).")
+        _emit(on_output, f"[green]✓[/green] enabled {len(missing_services)} GCP API(s).")
 
     _ensure_docker_artifact_registry_auth(env)
+
+
+def _emit(hook: OutputHook, line: str) -> None:
+    """Forward `line` to `hook` when one was supplied."""
+    if hook is not None:
+        hook(line)
 
 
 def _ensure_docker_artifact_registry_auth(env: Environment) -> None:
@@ -128,9 +140,15 @@ def _should_use_gcloud_cred_helper(config: dict[str, object]) -> bool:
 
 def _artifact_registry_access_token() -> str:
     """Return an OAuth access token for Artifact Registry from ADC."""
-    google_auth = optional_import("google.auth", extra="gcp", feature="GCP deploy")
+    google_auth = optional_import(
+        "google.auth",
+        extra=SkaalExtra.GCP_DEPLOY,
+        feature="GCP deploy",
+    )
     requests_transport = optional_import(
-        "google.auth.transport.requests", extra="gcp", feature="GCP deploy"
+        "google.auth.transport.requests",
+        extra=SkaalExtra.GCP_DEPLOY,
+        feature="GCP deploy",
     )
     Request = requests_transport.Request
 
@@ -190,7 +208,9 @@ def _docker_basic_auth(username: str, password: str) -> str:
 def _gcp_service_usage_client() -> service_usage_v1.ServiceUsageClient:
     """Return a configured Service Usage client."""
     service_usage_v1 = optional_import(
-        "google.cloud.service_usage_v1", extra="gcp", feature="GCP deploy preflight"
+        "google.cloud.service_usage_v1",
+        extra=SkaalExtra.GCP_DEPLOY,
+        feature="GCP deploy preflight",
     )
 
     try:
@@ -240,10 +260,14 @@ def gcp_disabled_services(
 ) -> tuple[str, ...]:
     """Return the subset of `services` that are not yet enabled on `project`."""
     gax_exceptions = optional_import(
-        "google.api_core.exceptions", extra="gcp", feature="GCP deploy preflight"
+        "google.api_core.exceptions",
+        extra=SkaalExtra.GCP_DEPLOY,
+        feature="GCP deploy preflight",
     )
     types_module = optional_import(
-        "google.cloud.service_usage_v1.types", extra="gcp", feature="GCP deploy preflight"
+        "google.cloud.service_usage_v1.types",
+        extra=SkaalExtra.GCP_DEPLOY,
+        feature="GCP deploy preflight",
     )
     State = types_module.State
 
@@ -291,7 +315,9 @@ def gcp_batch_enable_services(
     safe_services = [_validated_gcp_service_name(s) for s in services]
 
     gax_exceptions = optional_import(
-        "google.api_core.exceptions", extra="gcp", feature="GCP deploy preflight"
+        "google.api_core.exceptions",
+        extra=SkaalExtra.GCP_DEPLOY,
+        feature="GCP deploy preflight",
     )
 
     try:

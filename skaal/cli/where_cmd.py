@@ -5,11 +5,11 @@ from __future__ import annotations
 import typer
 from rich.console import Console
 
-from skaal.api import Location
+from skaal.api import Location, load_app
 from skaal.api import locate as api_where
+from skaal.settings import get_settings
 
 from ._errors import cli_error_boundary
-from ._load import load_app, resolve_app_target, resolve_env_name
 from ._params import Argument, Option
 from ._permissions import permission_warnings_for_resource
 
@@ -43,12 +43,12 @@ def where(
         ),
     ),
 ) -> None:
-    resolved_target = resolve_app_target(target)
-    resolved_env_name = resolve_env_name(env_name, fallback="prod")
+    settings = get_settings()
+    resolved_target = settings.resolve_app(target)
     hit = api_where(
         resource_id,
         resolved_target,
-        env_name=resolved_env_name,
+        env_name=settings.resolve_env(env_name, fallback="prod"),
     )
     _render(hit, warnings=permission_warnings_for_resource(load_app(resolved_target), resource_id))
 

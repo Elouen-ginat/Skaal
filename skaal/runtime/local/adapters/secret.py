@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dotenv import load_dotenv
+from skaal._optional import SkaalExtra, optional_import
 
 if TYPE_CHECKING:
     from skaal.resources import BoundResource
@@ -20,6 +20,11 @@ def register(runtime: LocalRuntime, bound: BoundResource, target: Any) -> None:
     path: Path = Path(bound.options.get("path", ".env"))
 
     async def _startup() -> None:
-        load_dotenv(dotenv_path=path, override=False)
+        dotenv = optional_import(
+            "dotenv",
+            extra=SkaalExtra.DOTENV,
+            feature="the local `DotenvSecret` backend",
+        )
+        dotenv.load_dotenv(dotenv_path=path, override=False)
 
     runtime.add_startup_hook(_startup)

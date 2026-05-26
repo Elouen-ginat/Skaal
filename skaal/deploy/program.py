@@ -26,11 +26,12 @@ import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from skaal._optional import SkaalExtra
 from skaal.deploy._protocol import SynthContext, SynthResult, TargetConfig
 from skaal.deploy._registry import get_target
 from skaal.deploy.build import _slug_for as _slug_for_resource
 from skaal.errors import MissingExtraError, SkaalDeployError
-from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind
+from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 
 PulumiProgram = Callable[[], None]
 
@@ -237,7 +238,7 @@ def _import_target_package(env: Environment) -> None:
         raise MissingExtraError(
             f"Could not import deploy target {env.target.value!r} "
             f"(`{package}`). Install the matching optional extras "
-            "(e.g. `pip install 'skaal[deploy,aws]'`)."
+            f"(e.g. `pip install 'skaal[{_deploy_extra_for_target(env.target).value}]'`)."
         ) from exc
 
 
@@ -252,9 +253,28 @@ def _require_extras(extras: tuple[str, ...]) -> None:
     if missing:
         raise MissingExtraError(
             "`skaal deploy` requires additional SDKs. Install them with "
-            "`pip install 'skaal[deploy,aws]'` "
+            f"`pip install 'skaal[{_deploy_extra_for_modules(missing).value}]'` "
             f"(missing modules: {', '.join(missing)})."
         )
+
+
+def _deploy_extra_for_target(target: Target) -> SkaalExtra:
+    """Return the install bundle that enables deploys for `target`."""
+    if target is Target.AWS:
+        return SkaalExtra.AWS_DEPLOY
+    if target is Target.GCP:
+        return SkaalExtra.GCP_DEPLOY
+    return SkaalExtra.DEPLOY
+
+
+def _deploy_extra_for_modules(missing: list[str]) -> SkaalExtra:
+    """Infer the best install hint from missing Pulumi provider modules."""
+    missing_set = set(missing)
+    if "pulumi_gcp" in missing_set:
+        return SkaalExtra.GCP_DEPLOY
+    if {"pulumi_aws", "pulumi_random"} & missing_set:
+        return SkaalExtra.AWS_DEPLOY
+    return SkaalExtra.DEPLOY
 
 
 def _export_stack_outputs(bound: BoundPlan, results: Mapping[str, SynthResult]) -> None:

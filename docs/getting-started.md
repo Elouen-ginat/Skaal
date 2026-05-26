@@ -7,14 +7,14 @@ This page gets you from zero to a running Skaal app with the smallest possible s
 Start with the local runtime:
 
 ```bash
-pip install "skaal[serve]"
+pip install "skaal[local]"
 ```
 
 Add extras when you need them:
 
 ```bash
 pip install "skaal[fastapi]"      # mounted FastAPI apps, uploads, streaming
-pip install "skaal[deploy,aws]"   # build and deploy to AWS with Pulumi
+pip install "skaal[cli,aws-deploy]"  # build and deploy to AWS with Pulumi
 ```
 
 ## Write a small app

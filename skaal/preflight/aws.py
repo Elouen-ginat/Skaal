@@ -8,23 +8,26 @@ opaque mid-deploy errors: the caller can't `sts:GetCallerIdentity`, can't
 permission for one of the backends in the plan. When Postgres is in the
 plan, also verifies the RDS service-linked role exists.
 
-Blocking findings raise `SkaalDeployError`; warnings print to the console
-and let the deploy continue.
+Blocking findings raise `SkaalDeployError`; warnings are emitted through
+the optional `on_output` hook and let the deploy continue. The hook
+itself owns rendering (Rich, plain print, logging, …) — this module
+never imports `rich`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from typing import Any, Literal
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict
-from rich.console import Console
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.errors import SkaalDeployError
 from skaal.iam.identity import RuntimeIdentity
 from skaal.iam.planner import plan_identities
 from skaal.resources import BoundPlan, Environment
+
+OutputHook: TypeAlias = "Callable[[str], None] | None"
 
 # `boto3` carries no first-party stubs and the optional-extras `mypy-boto3-*`
 # stubs aren't an install-time guarantee, so the STS / IAM clients are typed
@@ -82,19 +85,22 @@ _STORAGE_CREATE_ACTIONS: dict[str, str] = {
 }
 
 
-def preflight_aws_target(bound: BoundPlan, env: Environment) -> PreflightReport:
+def preflight_aws_target(
+    bound: BoundPlan, env: Environment, *, on_output: OutputHook = None
+) -> PreflightReport:
     """Pre-Pulumi checks for AWS deploys (ADR 043 §6.3).
 
     Blocking findings raise `SkaalDeployError` after every check has run,
-    so the operator sees the full punch list at once. Warnings print to
-    the console and the deploy proceeds.
+    so the operator sees the full punch list at once. Warnings are
+    emitted through `on_output` (when supplied) and the deploy proceeds.
+    Warnings are always recorded in the returned `PreflightReport`.
     """
     sts, iam = _aws_clients(env.region)
 
     findings: list[PreflightFinding] = []
     caller_arn = _check_caller_identity(sts, findings)
     if caller_arn is None:
-        return _finalize(findings)
+        return _finalize(findings, on_output=on_output)
 
     identities = _identities_with_env_overrides(bound, env)
     backends_in_plan = _backends_in_plan(bound)
@@ -105,11 +111,11 @@ def preflight_aws_target(bound: BoundPlan, env: Environment) -> PreflightReport:
     if "postgres" in backends_in_plan:
         _check_rds_service_linked_role(iam, findings)
 
-    return _finalize(findings)
+    return _finalize(findings, on_output=on_output)
 
 
-def _finalize(findings: Sequence[PreflightFinding]) -> PreflightReport:
-    """Raise on blocking findings, print warnings, and return the report."""
+def _finalize(findings: Sequence[PreflightFinding], *, on_output: OutputHook) -> PreflightReport:
+    """Raise on blocking findings, surface warnings, return the report."""
     report = PreflightReport(findings=tuple(findings))
     blocking = report.blocking
     if blocking:
@@ -117,11 +123,9 @@ def _finalize(findings: Sequence[PreflightFinding]) -> PreflightReport:
         raise SkaalDeployError(
             "AWS deploy preflight found the following blocking issues:\n" + bullets
         )
-    warnings = report.warnings
-    if warnings:
-        console = Console()
-        for finding in warnings:
-            console.print(
+    if on_output is not None:
+        for finding in report.warnings:
+            on_output(
                 f"[yellow]preflight warning[/yellow] [dim]{finding.code}[/dim]: {finding.message}"
             )
     return report
@@ -129,7 +133,7 @@ def _finalize(findings: Sequence[PreflightFinding]) -> PreflightReport:
 
 def _aws_clients(region: str | None) -> tuple[STSClient, IAMClient]:
     """Return STS + IAM clients, raising a clean error when boto3 is absent."""
-    boto3 = optional_import("boto3", extra="aws", feature="AWS deploy preflight")
+    boto3 = optional_import("boto3", extra=SkaalExtra.AWS, feature="AWS deploy preflight")
 
     sts: STSClient = boto3.client("sts", region_name=region)
     iam: IAMClient = boto3.client("iam", region_name=region)

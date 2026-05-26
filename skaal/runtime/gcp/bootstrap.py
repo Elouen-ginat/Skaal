@@ -7,7 +7,7 @@ import os
 from collections.abc import Awaitable, Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.app import App
 from skaal.errors import MissingExtraError, RuntimeWiringError, SecretMissingError
 from skaal.resources import Resource
@@ -38,7 +38,7 @@ else:
     def _secretmanager_client() -> GcpSecretManagerClient:
         secretmanager = optional_import(
             "google.cloud.secretmanager",
-            extra="secrets-gcp",
+            extra=SkaalExtra.SECRETS_GCP,
             feature="GCP Secret Manager",
         )
         return cast(GcpSecretManagerClient, secretmanager.SecretManagerServiceClient())

@@ -1,9 +1,6 @@
 """`skaal run` — execute the app on the local runtime.
 
-The run verb walks `infer → bind → LocalRuntime.from_bound_plan` and
-serves the resulting Starlette app via uvicorn. The pipeline is the
-same one the deploy layer uses to generate cloud artefacts (ADR 032);
-this verb just stops short at the local-runtime step.
+Thin renderer over `skaal.api.run`.
 """
 
 from __future__ import annotations
@@ -12,10 +9,9 @@ import logging
 
 import typer
 
+from skaal import api
 from skaal.cli._errors import cli_error_boundary
-from skaal.cli._load import load_app, load_bound_plan
 from skaal.cli._params import Argument, Option
-from skaal.settings import get_settings
 
 app = typer.Typer(
     help="Run a Skaal app locally.",
@@ -46,20 +42,4 @@ def run(
     host: str | None = Option(None, "--host", help="Bind host."),
     port: int | None = Option(None, "--port", "-p", help="Bind port."),
 ) -> None:
-    skaal_app = load_app(target)
-    settings = get_settings()
-    bound = load_bound_plan(skaal_app, env_name, fallback_env="local")
-    resolved_host = host or settings.run.host
-    resolved_port = port if port is not None else settings.run.port
-    log.info(
-        "Serving app %r (env=%s, fingerprint=%s) on %s:%d",
-        skaal_app.name,
-        bound.environment,
-        bound.bound_fingerprint,
-        resolved_host,
-        resolved_port,
-    )
-
-    from skaal.runtime import LocalRuntime
-
-    LocalRuntime.from_bound_plan(bound, skaal_app).serve(host=resolved_host, port=resolved_port)
+    api.run(target, env_name=env_name, host=host, port=port)

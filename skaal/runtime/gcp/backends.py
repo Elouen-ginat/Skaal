@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from urllib.parse import quote_plus
 
-from skaal._optional import optional_import
+from skaal._optional import SkaalExtra, optional_import
 from skaal.errors import MissingExtraError, RuntimeWiringError
 from skaal.runtime._registry import RuntimeBackendFactoryContext
 
@@ -32,7 +32,7 @@ else:
     def _secretmanager_client() -> GcpSecretManagerClient:
         secretmanager = optional_import(
             "google.cloud.secretmanager",
-            extra="secrets-gcp",
+            extra=SkaalExtra.SECRETS_GCP,
             feature="Cloud SQL runtime wiring",
         )
         return cast(GcpSecretManagerClient, secretmanager.SecretManagerServiceClient())

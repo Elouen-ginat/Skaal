@@ -1,11 +1,11 @@
-"""Tests for `AppSpec` and `LoadedPlan` value types in `skaal.cli._load`."""
+"""Tests for `AppSpec` and `LoadedPlan` value types in `skaal.api`."""
 
 from __future__ import annotations
 
 import pytest
 
 from skaal import App
-from skaal.cli._load import AppSpec, LoadedPlan
+from skaal.api import AppSpec, LoadedPlan
 
 
 def test_app_spec_parse_canonical_form() -> None:
