@@ -96,7 +96,7 @@ def configure_cli_logging(*, verbose: int, quiet: bool, fmt: LogFormat | None) -
     # Re-read settings on every CLI entry so env-var changes between
     # invocations (notably in tests) take effect.
     get_settings.cache_clear()
-    logging_cfg = get_settings().resolved_logging
+    logging_cfg = get_settings().logging
 
     resolved_format = _resolve_format(fmt, logging_cfg)
     root_level = _resolve_root_level(verbose, quiet, logging_cfg)

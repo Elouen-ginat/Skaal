@@ -584,7 +584,7 @@ def _skaal_version() -> str:
 
 def _doctor_envs(skaal_app: App, env_name: str | None) -> tuple[Environment, ...]:
     """Pick the environments `doctor` should report on."""
-    resolved = env_name if env_name is not None else get_settings().env
+    resolved = env_name if env_name is not None else get_settings().default_environment
     if resolved is not None:
         if resolved not in skaal_app.envs:
             valid = ", ".join(sorted(skaal_app.envs)) or "(none)"

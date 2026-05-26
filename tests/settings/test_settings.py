@@ -16,11 +16,10 @@ import pytest
 
 import skaal._optional as optional_mod
 from skaal.errors import MissingExtraError
-from skaal.resources import Target
 from skaal.settings import get_settings
 
 
-def test_pyproject_only_configuration_carries_defaults(
+def test_pyproject_only_configuration_carries_project_defaults(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -29,9 +28,18 @@ def test_pyproject_only_configuration_carries_defaults(
             """
             [tool.skaal]
             app = "examples.counter_api:app"
-            default_target = "aws"
             default_environment = "prod"
-            default_region = "eu-west-1"
+            lock = "custom.lock"
+            out = "artifacts"
+
+            [tool.skaal.run]
+            host = "0.0.0.0"
+            port = 9000
+
+            [tool.skaal.logging]
+            level = "INFO"
+            format = "json"
+            loggers = { "skaal.deploy" = "DEBUG" }
             """
         ).lstrip(),
         encoding="utf-8",
@@ -43,8 +51,13 @@ def test_pyproject_only_configuration_carries_defaults(
 
     assert config.app == "examples.counter_api:app"
     assert config.default_environment == "prod"
-    assert config.default_target is Target.AWS
-    assert config.default_region == "eu-west-1"
+    assert config.lock == Path("custom.lock")
+    assert config.out == Path("artifacts")
+    assert config.run.host == "0.0.0.0"
+    assert config.run.port == 9000
+    assert config.logging.level == "INFO"
+    assert config.logging.format == "json"
+    assert config.logging.loggers == {"skaal.deploy": "DEBUG"}
 
 
 def test_environment_variables_override_pyproject(
@@ -55,24 +68,34 @@ def test_environment_variables_override_pyproject(
         textwrap.dedent(
             """
             [tool.skaal]
-            default_target = "gcp"
             default_environment = "prod"
             app = "examples.counter_api:app"
+            lock = "pyproject.lock"
+
+            [tool.skaal.run]
+            port = 8000
+
+            [tool.skaal.logging]
+            level = "WARNING"
             """
         ).lstrip(),
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SKAAL_DEFAULT_TARGET", "aws")
     monkeypatch.setenv("SKAAL_DEFAULT_ENVIRONMENT", "staging")
     monkeypatch.setenv("SKAAL_APP", "examples.hello_world:app")
+    monkeypatch.setenv("SKAAL_LOCK", "env.lock")
+    monkeypatch.setenv("SKAAL_RUN__PORT", "9001")
+    monkeypatch.setenv("SKAAL_LOGGING__LEVEL", "DEBUG")
     get_settings.cache_clear()
 
     config = get_settings()
 
     assert config.app == "examples.hello_world:app"
     assert config.default_environment == "staging"
-    assert config.default_target is Target.AWS
+    assert config.lock == Path("env.lock")
+    assert config.run.port == 9001
+    assert config.logging.level == "DEBUG"
 
 
 def test_settings_skip_dotenv_import_when_env_file_is_absent(

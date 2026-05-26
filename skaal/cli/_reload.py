@@ -74,10 +74,11 @@ def resolve_reload(mode: ReloadMode) -> bool:
 
 def default_reload_dirs() -> ReloadDirs:
     """Best-effort project root for the watcher; falls back to cwd."""
-    from skaal.settings import find_pyproject
+    from skaal.settings import get_settings
 
-    pyproject = find_pyproject()
-    return [pyproject.parent if pyproject else Path.cwd()]
+    settings = get_settings()
+    project_root = settings.find_project_root()
+    return [project_root if project_root else Path.cwd()]
 
 
 def _watch(dirs: ReloadDirs) -> ChangeStream:

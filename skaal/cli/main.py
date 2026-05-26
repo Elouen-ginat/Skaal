@@ -77,7 +77,7 @@ def _root(
     log_format: LogFormat | None = Option(
         None,
         "--log-format",
-        help="text or json. Env: SKAAL_LOG_FORMAT.",
+        help="text or json. Env: SKAAL_LOGGING__FORMAT.",
         case_sensitive=False,
     ),
 ) -> None:
