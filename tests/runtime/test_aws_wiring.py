@@ -240,7 +240,7 @@ async def test_wire_app_from_environment_wires_sqs_channel(monkeypatch: pytest.M
     ]
 
 
-def test_wire_app_from_environment_wires_declared_aws_secret(
+async def test_wire_app_from_environment_wires_declared_aws_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     app = App("secrets")
@@ -272,10 +272,15 @@ def test_wire_app_from_environment_wires_declared_aws_secret(
     monkeypatch.setitem(sys.modules, "boto3", _Boto3Module())
 
     _, manifest = _bound_and_manifest(app)
-    wire_app_from_environment(app, manifest=manifest, env={"AWS_REGION": "eu-west-3"})
+    await asyncio.to_thread(
+        wire_app_from_environment,
+        app,
+        manifest=manifest,
+        env={"AWS_REGION": "eu-west-3"},
+    )
 
     assert "DB_DSN" in app.secrets.specs
-    assert asyncio.run(app.secrets.get("DB_DSN")) == "postgresql://example/db"
+    assert await app.secrets.get("DB_DSN") == "postgresql://example/db"
 
 
 def test_wire_app_from_environment_requires_declared_env_secret() -> None:

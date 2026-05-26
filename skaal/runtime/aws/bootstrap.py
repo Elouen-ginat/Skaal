@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from skaal._optional import SkaalExtra, optional_import
 from skaal.app import App
 from skaal.errors import MissingExtraError, RuntimeWiringError, SecretMissingError
-from skaal.resources import Resource
-from skaal.runtime._registry import RuntimeBackendFactoryContext, get_runtime_target
+from skaal.runtime._registry import RuntimeEnvironmentSettings
+from skaal.runtime._wiring import wire_manifest_bindings
 from skaal.runtime.aws.backends import aws_region
 from skaal.runtime.aws.target import AWS_RUNTIME_TARGET_NAME
-from skaal.runtime.models import RuntimeBindingManifest, RuntimeResourceBinding
+from skaal.runtime.models import RuntimeBindingManifest
 from skaal.secrets import SecretRegistry
 from skaal.types.secret import ResolvedSecret, SecretProvider, SecretResolver, SecretSpec
 
@@ -41,50 +41,19 @@ def wire_app_from_environment(
     app: App,
     *,
     manifest: RuntimeBindingManifest,
-    env: Mapping[str, str] | None = None,
+    env: RuntimeEnvironmentSettings | Mapping[str, str] | None = None,
 ) -> None:
     actual_env = env if env is not None else os.environ
-    aws_target = get_runtime_target(AWS_RUNTIME_TARGET_NAME)
-    app._autodiscover_declarations()
-    wire_declared_secrets(app, actual_env)
-
-    resource_index = resource_index_for_app(app)
-    for binding in manifest.bindings:
-        target = resolve_target(binding, resource_index)
-        aws_target.wire_binding(
-            RuntimeBackendFactoryContext(
-                target_name=AWS_RUNTIME_TARGET_NAME,
-                resource_kind=binding.connection.kind,
-                backend_name=binding.connection.backend_name,
-                target=target,
-                binding=binding,
-                env=actual_env,
-            )
-        )
-
-
-def resource_index_for_app(app: App) -> dict[str, Any]:
-    index: dict[str, Any] = {}
-    for registry in (app._storage, app._channels):
-        for obj in registry.values():
-            inferred = getattr(obj, "__skaal_inferred__", None)
-            if isinstance(inferred, Resource):
-                index[inferred.id] = obj
-    return index
-
-
-def resolve_target(binding: RuntimeResourceBinding, index: dict[str, Any]) -> Any:
-    target = index.get(binding.resource_id)
-    if target is not None:
-        return target
-    available = ", ".join(sorted(index)) if index else "(none)"
-    raise RuntimeWiringError(
-        f"Runtime binding {binding.resource_id!r} does not match any live app resource. "
-        f"Available resource ids: {available}."
+    wire_manifest_bindings(
+        app,
+        target_name=AWS_RUNTIME_TARGET_NAME,
+        manifest=manifest,
+        env=actual_env,
+        prepare=wire_declared_secrets,
     )
 
 
-def wire_declared_secrets(app: App, env: Mapping[str, str]) -> None:
+def wire_declared_secrets(app: App, env: RuntimeEnvironmentSettings) -> None:
     refs = app._collect_secrets()
     if not refs:
         return
@@ -103,7 +72,7 @@ def wire_declared_secrets(app: App, env: Mapping[str, str]) -> None:
 
 
 class EnvMappingResolver:
-    def __init__(self, provider: SecretProvider, env: Mapping[str, str]) -> None:
+    def __init__(self, provider: SecretProvider, env: RuntimeEnvironmentSettings) -> None:
         self.provider = provider
         self._env = env
 
@@ -122,7 +91,7 @@ class EnvMappingResolver:
 class AwsRuntimeSecretResolver:
     provider: SecretProvider = "aws-secrets-manager"
 
-    def __init__(self, env: Mapping[str, str]) -> None:
+    def __init__(self, env: RuntimeEnvironmentSettings) -> None:
         self._env = env
         self._region = aws_region(env)
 

@@ -5,18 +5,26 @@ from __future__ import annotations
 from typing import Any
 
 from skaal.errors import MissingExtraError, RuntimeWiringError
-from skaal.runtime._registry import RuntimeBackendFactoryContext
+from skaal.runtime._factory import (
+    BigQueryRuntimeConfig,
+    FilesystemBlobRuntimeConfig,
+    InProcessChannelRuntimeConfig,
+    LocalBlobFactoryContext,
+    LocalChannelFactoryContext,
+    LocalRelationalFactoryContext,
+    LocalStoreFactoryContext,
+    RedisRuntimeConfig,
+    SqliteRuntimeConfig,
+)
 
 
-def build_sqlite_store(context: RuntimeBackendFactoryContext) -> Any:
+def build_sqlite_store(context: LocalStoreFactoryContext[SqliteRuntimeConfig]) -> Any:
     from skaal.backends.implementations.data import SqliteBackend
 
-    bound = require_planned_resource(context)
-    path: str = bound.options.get("path", "skaal_local.db")
-    return SqliteBackend(path=path, namespace=context.target.__name__)
+    return SqliteBackend(path=context.config.path, namespace=context.target_namespace)
 
 
-def build_redis_store(context: RuntimeBackendFactoryContext) -> Any:
+def build_redis_store(context: LocalStoreFactoryContext[RedisRuntimeConfig]) -> Any:
     try:
         from skaal.backends.implementations.data import RedisBackend
     except Exception as exc:  # pragma: no cover - import error path
@@ -24,32 +32,32 @@ def build_redis_store(context: RuntimeBackendFactoryContext) -> Any:
             "redis adapter requires `redis>=5` — install the `redis` extra."
         ) from exc
 
-    bound = require_planned_resource(context)
-    url: str = bound.options.get("url", "redis://localhost:6379/0")
-    return RedisBackend(url=url, namespace=context.target.__name__)
+    return RedisBackend(url=context.config.url, namespace=context.target_namespace)
 
 
-def build_filesystem_blob(context: RuntimeBackendFactoryContext) -> Any:
+def build_filesystem_blob(context: LocalBlobFactoryContext[FilesystemBlobRuntimeConfig]) -> Any:
     from skaal.backends.implementations.blob import FileBlobBackend
 
-    bound = require_planned_resource(context)
-    root: str = bound.options.get("root", "./skaal_blob")
-    return FileBlobBackend(root_path=root, namespace=context.target.__name__)
+    return FileBlobBackend(root_path=context.config.root, namespace=context.target_namespace)
 
 
-def build_sqlite_relational(context: RuntimeBackendFactoryContext) -> Any:
+def build_sqlite_relational(context: LocalRelationalFactoryContext[SqliteRuntimeConfig]) -> Any:
     from skaal.backends.implementations.data import SqliteBackend
 
-    bound = require_planned_resource(context)
-    path: str = bound.options.get("path", "skaal_local.db")
-    return SqliteBackend(path=path, namespace=context.target.__name__)
+    return SqliteBackend(path=context.config.path, namespace=context.target_namespace)
 
 
-def build_in_process_channel(context: RuntimeBackendFactoryContext) -> Any:
-    return None
+def build_in_process_channel(
+    context: LocalChannelFactoryContext[InProcessChannelRuntimeConfig],
+) -> Any:
+    from skaal.backends.implementations.messaging import InProcessChannelBackend
+
+    return InProcessChannelBackend(maxsize=context.config.buffer)
 
 
-def build_bigquery_relational(context: RuntimeBackendFactoryContext) -> Any:
+def build_bigquery_relational(
+    context: LocalRelationalFactoryContext[BigQueryRuntimeConfig],
+) -> Any:
     """Construct a `BigQueryBackend` for a locally-running app pinned to BigQuery.
 
     Reads `project` / `dataset` / `location` from the planned resource's
@@ -59,10 +67,9 @@ def build_bigquery_relational(context: RuntimeBackendFactoryContext) -> Any:
     """
     from skaal.backends.implementations.data import BigQueryBackend
 
-    bound = require_planned_resource(context)
-    project = bound.options.get("project", "")
-    dataset = bound.options.get("dataset", "")
-    location = bound.options.get("location", "US")
+    project = context.config.project or ""
+    dataset = context.config.dataset or ""
+    location = context.config.location
     if not project or not dataset:
         raise RuntimeWiringError(
             "BigQuery local runtime requires `project` and `dataset` on the env's "
@@ -70,16 +77,6 @@ def build_bigquery_relational(context: RuntimeBackendFactoryContext) -> Any:
             "`app.env(name, gcp=GcpEnvConfig(bigquery=BigQueryConfig(...)))`."
         )
     return BigQueryBackend(project=project, dataset=dataset, location=location)
-
-
-def require_planned_resource(context: RuntimeBackendFactoryContext) -> Any:
-    bound = context.planned_resource
-    if bound is None:
-        raise RuntimeWiringError(
-            f"Runtime target {context.target_name!r} requires a planned resource for "
-            f"{context.resource_kind.value}/{context.backend_name}."
-        )
-    return bound
 
 
 __all__ = [

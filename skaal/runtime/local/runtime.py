@@ -9,8 +9,13 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, cast
 
 from skaal._optional import SkaalExtra, optional_import
-from skaal.errors import RuntimeResourceUnresolved
-from skaal.resources import BoundPlan, BoundResource, Resource
+from skaal.resources import BoundPlan, BoundResource, ResourceKind
+from skaal.runtime._registry import get_runtime_target
+from skaal.runtime._wiring import (
+    RuntimeResourceIndex,
+    resolve_local_resource,
+    resource_index_for_app,
+)
 from skaal.runtime.local._starlette_types import (
     ASGIApp,
     HttpEndpoint,
@@ -21,7 +26,6 @@ from skaal.runtime.local.dispatch import dispatch_for
 
 if TYPE_CHECKING:
     from skaal.app import App
-    from skaal.module import Module
 
 
 StartupHook = Callable[[], Awaitable[None]]
@@ -36,62 +40,11 @@ class _UvicornModule(Protocol):
     def run(self, app: ASGIApp, *, host: str, port: int, log_level: str) -> None: ...
 
 
-def _relational_backend_map() -> dict[str, object]:
-    return {}
-
-
-def _job_queue_map() -> dict[str, asyncio.Queue[JobPayload]]:
-    return {}
-
-
-def _schedule_list() -> list[ScheduleEntry]:
-    return []
-
-
-def _invokable_map() -> dict[str, ScheduleCallable]:
-    return {}
-
-
-def _invokable_stream_map() -> dict[str, StreamCallable]:
-    return {}
-
-
-def _route_list() -> list[_Route]:
-    return []
-
-
-def _mount_list() -> list[_Mount]:
-    return []
-
-
-def _startup_hook_list() -> list[StartupHook]:
-    return []
-
-
-def _shutdown_hook_list() -> list[ShutdownHook]:
-    return []
-
-
 def _uvicorn() -> _UvicornModule:
     return cast(
         _UvicornModule,
         optional_import("uvicorn", extra=SkaalExtra.SERVE, feature="`skaal run`"),
     )
-
-
-def _iter_registered_objects(module: Module) -> list[object]:
-    module._autodiscover_declarations()
-    out: list[object] = []
-    out.extend(module._storage.values())
-    out.extend(module._functions.values())
-    out.extend(module._jobs.values())
-    out.extend(module._channels.values())
-    out.extend(module._schedules.values())
-
-    for submodule in module._submodules.values():
-        out.extend(_iter_registered_objects(submodule))
-
-    return out
 
 
 @dataclass(frozen=True)
@@ -111,13 +64,15 @@ class _Mount:
 class RuntimeState:
     """Typed adapter-side registries the runtime carries."""
 
-    relational_backends: dict[str, object] = field(default_factory=_relational_backend_map)
-    job_queues: dict[str, asyncio.Queue[JobPayload]] = field(default_factory=_job_queue_map)
-    schedules: list[ScheduleEntry] = field(default_factory=_schedule_list)
+    relational_backends: dict[str, object] = field(default_factory=dict[str, object])
+    job_queues: dict[str, asyncio.Queue[JobPayload]] = field(
+        default_factory=dict[str, asyncio.Queue[JobPayload]]
+    )
+    schedules: list[ScheduleEntry] = field(default_factory=list[ScheduleEntry])
     scheduler_started: bool = False
     scheduler: object | None = None
-    invokables: dict[str, ScheduleCallable] = field(default_factory=_invokable_map)
-    invokable_streams: dict[str, StreamCallable] = field(default_factory=_invokable_stream_map)
+    invokables: dict[str, ScheduleCallable] = field(default_factory=dict[str, ScheduleCallable])
+    invokable_streams: dict[str, StreamCallable] = field(default_factory=dict[str, StreamCallable])
 
 
 @dataclass
@@ -126,18 +81,43 @@ class LocalRuntime:
 
     bound: BoundPlan
     app: App
-    routes: list[_Route] = field(default_factory=_route_list)
-    mounts: list[_Mount] = field(default_factory=_mount_list)
-    startup_hooks: list[StartupHook] = field(default_factory=_startup_hook_list)
-    shutdown_hooks: list[ShutdownHook] = field(default_factory=_shutdown_hook_list)
+    routes: list[_Route] = field(default_factory=list[_Route])
+    mounts: list[_Mount] = field(default_factory=list[_Mount])
+    startup_hooks: list[StartupHook] = field(default_factory=list[StartupHook])
+    shutdown_hooks: list[ShutdownHook] = field(default_factory=list[ShutdownHook])
     state: RuntimeState = field(default_factory=RuntimeState)
 
     @classmethod
     def from_bound_plan(cls, bound: BoundPlan, app: App) -> LocalRuntime:
         runtime: LocalRuntime = cls(bound=bound, app=app)
+        resource_index: RuntimeResourceIndex = resource_index_for_app(app)
+        local_target = get_runtime_target("local")
         for resource in bound.resources:
-            target: object | None = runtime._resolve(resource)
-            adapter = dispatch_for(resource.resource.kind)
+            kind = resource.resource.kind
+            resource_id = resource.resource.id
+            if kind is ResourceKind.STORE:
+                local_target.store_adapter()(
+                    runtime, resource, resource_index.resolve_store(resource_id)
+                )
+                continue
+            if kind is ResourceKind.BLOB:
+                local_target.blob_adapter()(
+                    runtime, resource, resource_index.resolve_blob(resource_id)
+                )
+                continue
+            if kind is ResourceKind.RELATIONAL:
+                local_target.relational_adapter()(
+                    runtime, resource, resource_index.resolve_relational(resource_id)
+                )
+                continue
+            if kind is ResourceKind.CHANNEL:
+                local_target.channel_adapter()(
+                    runtime, resource, resource_index.resolve_channel(resource_id)
+                )
+                continue
+
+            target: object | None = runtime._resolve(resource, resource_index)
+            adapter = dispatch_for(kind)
             adapter(runtime, resource, target)
         return runtime
 
@@ -224,18 +204,13 @@ class LocalRuntime:
         asgi: ASGIApp = self.build_asgi()
         _uvicorn().run(asgi, host=host, port=port, log_level="info")
 
-    def _resolve(self, resource: BoundResource) -> object | None:
+    def _resolve(self, resource: BoundResource, index: RuntimeResourceIndex) -> object | None:
         if resource.resource.kind.value == "asgi_service":
             return self.app
         if resource.resource.kind.value == "secret":
             return None
 
-        for obj in _iter_registered_objects(self.app):
-            inferred = getattr(obj, "__skaal_inferred__", None)
-            if isinstance(inferred, Resource) and inferred.id == resource.resource.id:
-                return obj
-
-        raise RuntimeResourceUnresolved(resource.resource.id)
+        return resolve_local_resource(resource, index)
 
 
 def serve(

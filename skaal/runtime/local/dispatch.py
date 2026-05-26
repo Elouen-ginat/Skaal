@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 AdapterFn = Callable[["LocalRuntime", "BoundResource", Any], None]
 
 
-LOCAL_DISPATCH: dict[ResourceKind, AdapterFn] = get_runtime_target("local").kind_adapters
-
-
 def dispatch_for(kind: ResourceKind) -> AdapterFn:
     return get_runtime_target("local").adapter_for(kind)
+
+
+__all__ = ["dispatch_for"]

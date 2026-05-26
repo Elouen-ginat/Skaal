@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from skaal import App, Module, Store
+from skaal import App, Module, Store, Topic
 from skaal.binding import plan as build_plan
 from skaal.errors import RuntimeAdapterMissing
 from skaal.resources import (
@@ -20,6 +20,7 @@ from skaal.resources import (
     Target,
 )
 from skaal.runtime import LocalRuntime
+from skaal.runtime._wiring import resource_index_for_app
 
 
 def _plan_for(app: App) -> Blueprint:
@@ -50,6 +51,33 @@ def test_runtime_registers_function_route(tmp_path: Path) -> None:
     runtime = LocalRuntime.from_bound_plan(bound, app)
     paths = [r.path for r in runtime.routes]
     assert "/greet" in paths
+
+
+def test_resource_index_groups_targets_by_kind() -> None:
+    app = App("svc")
+
+    @app.storage(kind="kv")
+    class Cache(Store[dict]):
+        pass
+
+    @app.channel()
+    class Events(Topic[dict]):
+        pass
+
+    @app.job()
+    async def reindex(user_id: str) -> None:
+        _ = user_id
+
+    @app.expose()
+    async def greet(name: str) -> dict[str, str]:
+        return {"hello": name}
+
+    index = resource_index_for_app(app)
+
+    assert Resource.id_for(Cache) in index.stores
+    assert getattr(greet, "__skaal_inferred__").id in index.functions
+    assert getattr(reindex, "__skaal_inferred__").id in index.jobs
+    assert getattr(app.get_channel(Events), "__skaal_inferred__").id in index.channels
 
 
 def test_runtime_resolves_exported_submodule_function() -> None:
@@ -101,6 +129,27 @@ def test_runtime_registers_local_job_queue_route() -> None:
     assert "reindex" in runtime.state.job_queues
 
 
+async def test_runtime_wires_in_process_channel() -> None:
+    app = App("svc")
+
+    @app.channel()
+    class Events(Topic[dict]):
+        pass
+
+    env = Environment(name="local", target=Target.LOCAL)
+    bound = app.plan(env, lock=LockFile())
+    _runtime = LocalRuntime.from_bound_plan(bound, app)
+
+    channel = app.get_channel(Events)
+    assert channel._wired is True
+    assert channel._backend_name == "in-process"
+
+    receiver = channel.receive()
+    await channel.send({"kind": "ping"})
+    assert await anext(receiver) == {"kind": "ping"}
+    await receiver.aclose()
+
+
 def test_runtime_raises_on_unsupported_backend() -> None:
     app = App("svc")
 
@@ -130,8 +179,8 @@ def test_runtime_raises_on_unsupported_backend() -> None:
 
 
 async def test_runtime_function_endpoint_responds(tmp_path: Path) -> None:
+    import httpx
     from starlette.requests import Request
-    from starlette.testclient import TestClient
 
     app = App("svc")
 
@@ -144,10 +193,12 @@ async def test_runtime_function_endpoint_responds(tmp_path: Path) -> None:
     runtime = LocalRuntime.from_bound_plan(bound, app)
     asgi = runtime.build_asgi()
 
-    with TestClient(asgi) as client:
-        resp = client.post("/echo", json={"value": "hi"})
-        assert resp.status_code == 200
-        assert resp.json() == {"result": {"value": "hi"}}
+    async with asgi.router.lifespan_context(asgi):
+        transport = httpx.ASGITransport(app=asgi)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post("/echo", json={"value": "hi"})
+            assert resp.status_code == 200
+            assert resp.json() == {"result": {"value": "hi"}}
 
     # Reference Request to make the import "used" — Starlette uses it
     # under the hood, and importing it pulls in the type the endpoint
@@ -224,8 +275,6 @@ async def test_async_generator_function_skips_http_route() -> None:
 
 
 async def test_lifespan_binds_runtime_to_app() -> None:
-    from starlette.testclient import TestClient
-
     app = App("svc")
 
     @app.expose()
@@ -242,7 +291,7 @@ async def test_lifespan_binds_runtime_to_app() -> None:
 
     # Inside the lifespan, the runtime is bound and dispatch works.
     asgi = runtime.build_asgi()
-    with TestClient(asgi):
+    async with asgi.router.lifespan_context(asgi):
         result = await app.invoke(double, x=3)
         assert result == {"x": 6}
 

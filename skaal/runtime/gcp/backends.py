@@ -3,13 +3,24 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Protocol, cast
 from urllib.parse import quote_plus
 
 from skaal._optional import SkaalExtra, optional_import
 from skaal.errors import MissingExtraError, RuntimeWiringError
-from skaal.runtime._registry import RuntimeBackendFactoryContext
+from skaal.runtime._factory import (
+    BindingBlobFactoryContext,
+    BindingChannelFactoryContext,
+    BindingRelationalFactoryContext,
+    BindingStoreFactoryContext,
+)
+from skaal.runtime._registry import RuntimeEnvironmentSettings
+from skaal.runtime.models import (
+    BlobConnectionRef,
+    ChannelConnectionRef,
+    RelationalConnectionRef,
+    StoreConnectionRef,
+)
 
 
 class GcpSecretPayload(Protocol):
@@ -38,7 +49,7 @@ else:
         return cast(GcpSecretManagerClient, secretmanager.SecretManagerServiceClient())
 
 
-def build_firestore_store(context: RuntimeBackendFactoryContext) -> Any:
+def build_firestore_store(context: BindingStoreFactoryContext[StoreConnectionRef]) -> Any:
     """Build a `FirestoreBackend` from the GCP synth's emitted env vars.
 
     Skaal provisions one Firestore *database* per `Store` (named via the
@@ -49,41 +60,33 @@ def build_firestore_store(context: RuntimeBackendFactoryContext) -> Any:
     """
     from skaal.backends.implementations.data import FirestoreBackend
 
-    binding = require_binding(context)
-    env = require_env(context)
-    [database_key] = binding.connection.env_var_keys
-    database = require_env_var(env, database_key, binding.resource_id)
-    collection = binding.resource_id.rsplit(":", 1)[-1] or binding.resource_id
-    project = env.get("GOOGLE_CLOUD_PROJECT") or env.get("GCP_PROJECT")
+    [database_key] = context.connection.env_var_keys
+    database = require_env_var(context.environment, database_key, context.resource_id)
+    collection = context.resource_id.rsplit(":", 1)[-1] or context.resource_id
+    project = context.environment.resolved_gcp_project()
     return FirestoreBackend(collection=collection, project=project, database=database)
 
 
-def build_gcs_blob(context: RuntimeBackendFactoryContext) -> Any:
+def build_gcs_blob(context: BindingBlobFactoryContext[BlobConnectionRef]) -> Any:
     from skaal.backends.implementations.blob import GCSBlobBackend
 
-    binding = require_binding(context)
-    env = require_env(context)
-    [bucket_key] = binding.connection.env_var_keys
-    bucket = require_env_var(env, bucket_key, binding.resource_id)
-    return GCSBlobBackend(bucket=bucket, namespace=context.target.__class__.__name__)
+    [bucket_key] = context.connection.env_var_keys
+    bucket = require_env_var(context.environment, bucket_key, context.resource_id)
+    return GCSBlobBackend(bucket=bucket, namespace=context.target_namespace)
 
 
-def build_pubsub_channel(context: RuntimeBackendFactoryContext) -> Any:
-    from skaal.backends.implementations.messaging import SqsChannelBackend  # placeholder
+def build_pubsub_channel(context: BindingChannelFactoryContext[ChannelConnectionRef]) -> Any:
+    from skaal.backends.implementations.messaging import PubsubChannelBackend
 
-    # Pub/Sub channel runtime backend lands behind the same protocol as the
-    # SQS channel backend. The real Pub/Sub adapter is registered when the
-    # `google-cloud-pubsub` SDK is installed; until then this raises so the
-    # wiring surface is obvious instead of silently falling back to in-process.
-    raise RuntimeWiringError(
-        "Pub/Sub runtime backend is registered but no adapter is installed. "
-        "Install `skaal[gcp]` and an implementation of `PubsubChannelBackend`."
-    )
-    if False:  # pragma: no cover - type narrowing for the linter
-        SqsChannelBackend(queue_url="", region=None)
+    [topic_key] = context.connection.env_var_keys
+    topic = require_env_var(context.environment, topic_key, context.resource_id)
+    project = require_project(context.environment, context.resource_id)
+    return PubsubChannelBackend(project=project, topic=topic)
 
 
-def build_postgres_relational(context: RuntimeBackendFactoryContext) -> Any:
+def build_postgres_relational(
+    context: BindingRelationalFactoryContext[RelationalConnectionRef],
+) -> Any:
     """Build a Postgres backend wired against Cloud SQL.
 
     The Cloud SQL synth emits two env vars per resource:
@@ -93,33 +96,31 @@ def build_postgres_relational(context: RuntimeBackendFactoryContext) -> Any:
     """
     from skaal.backends.implementations.data import PostgresBackend
 
-    binding = require_binding(context)
-    env = require_env(context)
-    conn_key, secret_key = binding.connection.env_var_keys
-    conn_name = require_env_var(env, conn_key, binding.resource_id)
-    secret_id = require_env_var(env, secret_key, binding.resource_id)
-    project = env.get("GOOGLE_CLOUD_PROJECT") or env.get("GCP_PROJECT")
+    conn_key, secret_key = context.connection.env_var_keys
+    conn_name = require_env_var(context.environment, conn_key, context.resource_id)
+    secret_id = require_env_var(context.environment, secret_key, context.resource_id)
+    project = context.environment.resolved_gcp_project()
     payload = load_secret_payload(secret_id, project=project)
-    username = require_secret_field(payload, "username", binding.resource_id)
-    password = require_secret_field(payload, "password", binding.resource_id)
+    username = require_secret_field(payload, "username", context.resource_id)
+    password = require_secret_field(payload, "password", context.resource_id)
     db_name = str(payload.get("dbname") or payload.get("db_name") or "skaal")
     # Cloud Run uses Unix socket connections by default for Cloud SQL.
     socket_path = f"/cloudsql/{conn_name}"
     dsn = (
         f"postgresql://{quote_plus(username)}:{quote_plus(password)}@/{db_name}?host={socket_path}"
     )
-    return PostgresBackend(dsn=dsn, namespace=context.target.__class__.__name__)
+    return PostgresBackend(dsn=dsn, namespace=context.target_namespace)
 
 
-def build_bigquery_relational(context: RuntimeBackendFactoryContext) -> Any:
+def build_bigquery_relational(
+    context: BindingRelationalFactoryContext[RelationalConnectionRef],
+) -> Any:
     """Build a `BigQueryBackend` from the GCP synth's emitted env vars."""
     from skaal.backends.implementations.data import BigQueryBackend
 
-    binding = require_binding(context)
-    env = require_env(context)
-    dataset_key, project_key = binding.connection.env_var_keys
-    dataset = require_env_var(env, dataset_key, binding.resource_id)
-    project = require_env_var(env, project_key, binding.resource_id)
+    dataset_key, project_key = context.connection.env_var_keys
+    dataset = require_env_var(context.environment, dataset_key, context.resource_id)
+    project = require_env_var(context.environment, project_key, context.resource_id)
     return BigQueryBackend(project=project, dataset=dataset)
 
 
@@ -158,32 +159,16 @@ def require_secret_field(payload: dict[str, Any], key: str, resource_id: str) ->
     )
 
 
-def require_binding(context: RuntimeBackendFactoryContext) -> Any:
-    binding = context.binding
-    if binding is None:
-        raise RuntimeWiringError(
-            f"Runtime target {context.target_name!r} requires a runtime binding for "
-            f"{context.resource_kind.value}/{context.backend_name}."
-        )
-    return binding
+def require_env_var(env: RuntimeEnvironmentSettings, key: str, resource_id: str) -> str:
+    return env.require(key, resource_id=resource_id)
 
 
-def require_env(context: RuntimeBackendFactoryContext) -> Mapping[str, str]:
-    env = context.env
-    if env is None:
-        raise RuntimeWiringError(
-            f"Runtime target {context.target_name!r} requires environment values for "
-            f"{context.resource_kind.value}/{context.backend_name}."
-        )
-    return env
-
-
-def require_env_var(env: Mapping[str, str], key: str, resource_id: str) -> str:
-    value = env.get(key)
-    if value:
-        return value
+def require_project(env: RuntimeEnvironmentSettings, resource_id: str) -> str:
+    project = env.resolved_gcp_project()
+    if project:
+        return project
     raise RuntimeWiringError(
-        f"Missing required runtime env var {key!r} for resource {resource_id!r}."
+        f"Missing required runtime env var 'GOOGLE_CLOUD_PROJECT' for resource {resource_id!r}."
     )
 
 

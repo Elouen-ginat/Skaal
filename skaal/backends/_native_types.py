@@ -134,6 +134,45 @@ class SqsClientProtocol(Protocol):
     def delete_message(self, **kwargs: Any) -> dict[str, Any]: ...
 
 
+class PubsubPublishFutureProtocol(Protocol):
+    def result(self, timeout: float | None = None) -> str: ...
+
+
+class PubsubPublisherClientProtocol(Protocol):
+    def topic_path(self, project: str, topic: str) -> str: ...
+
+    def publish(self, topic: str, data: bytes, **attrs: str) -> PubsubPublishFutureProtocol: ...
+
+    def close(self) -> None: ...
+
+
+class PubsubMessageProtocol(Protocol):
+    data: bytes
+
+
+class PubsubReceivedMessageProtocol(Protocol):
+    ack_id: str
+    message: PubsubMessageProtocol
+
+
+class PubsubPullResponseProtocol(Protocol):
+    received_messages: list[PubsubReceivedMessageProtocol]
+
+
+class PubsubSubscriberClientProtocol(Protocol):
+    def subscription_path(self, project: str, subscription: str) -> str: ...
+
+    def create_subscription(self, request: dict[str, Any]) -> Any: ...
+
+    def pull(
+        self, request: dict[str, Any], timeout: float | None = None
+    ) -> PubsubPullResponseProtocol: ...
+
+    def acknowledge(self, request: dict[str, Any]) -> Any: ...
+
+    def close(self) -> None: ...
+
+
 __all__ = [
     "AsyncpgConnectionProtocol",
     "AsyncpgPoolProtocol",
@@ -141,6 +180,9 @@ __all__ = [
     "BlobFilesystem",
     "DynamoDbClientProtocol",
     "FirestoreClientProtocol",
+    "PubsubPublisherClientProtocol",
+    "PubsubReceivedMessageProtocol",
+    "PubsubSubscriberClientProtocol",
     "RedisNativeClient",
     "SqliteNativeClient",
     "SqsClientProtocol",

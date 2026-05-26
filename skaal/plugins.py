@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from skaal.binding.registry import BackendSpec
     from skaal.deploy._protocol import DeployTarget
     from skaal.resources import ResourceKind, Target
+    from skaal.runtime._factory import LocalRuntimeConfig
     from skaal.runtime._registry import (
         RuntimeAdapterFn,
         RuntimeBackendFactoryFn,
@@ -227,6 +228,9 @@ class PluginRegistry:
         kind: ResourceKind,
         backend_name: str,
         factory: RuntimeBackendFactoryFn,
+        *,
+        config_cls: type[LocalRuntimeConfig] | None = None,
+        connection_cls: type[Any] | None = None,
     ) -> None:
         """Register a runtime backend factory on an existing runtime target."""
         from skaal.runtime._registry import get_runtime_target
@@ -239,7 +243,13 @@ class PluginRegistry:
             kind.value,
             target_name,
         )
-        runtime_target.register_backend_factory(kind, backend_name, factory)
+        runtime_target.register_backend_factory(
+            kind,
+            backend_name,
+            factory,
+            config_cls=config_cls,
+            connection_cls=connection_cls,
+        )
 
     def add_where_console_url(
         self,

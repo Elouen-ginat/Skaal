@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from skaal.resources import ResourceKind
-from skaal.runtime.local.dispatch import LOCAL_DISPATCH, dispatch_for
+from skaal.runtime.local.dispatch import dispatch_for
 
 
 def test_every_resource_kind_has_an_adapter() -> None:
     for kind in ResourceKind:
-        assert kind in LOCAL_DISPATCH, f"no adapter wired for {kind.value}"
+        assert callable(dispatch_for(kind)), f"no adapter wired for {kind.value}"
 
 
 def test_dispatch_for_returns_callable() -> None:

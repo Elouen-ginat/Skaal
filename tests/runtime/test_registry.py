@@ -6,12 +6,20 @@ import pytest
 
 from skaal.errors import RuntimeWiringError, SkaalConfigError
 from skaal.resources import ResourceKind
+from skaal.runtime._factory import BindingStoreFactoryContext
 from skaal.runtime._registry import (
-    RuntimeBackendFactoryContext,
+    RuntimeEnvironmentSettings,
     RuntimeTargetRegistration,
     get_runtime_target,
     register_runtime_target,
 )
+from skaal.runtime.models import StoreConnectionRef
+
+
+class _FakeStoreTarget:
+    @classmethod
+    def wire(cls, backend: object) -> None:
+        _ = backend
 
 
 def test_builtin_runtime_targets_are_registered() -> None:
@@ -32,11 +40,14 @@ def test_runtime_target_backend_factory_lookup_is_scoped_by_kind() -> None:
     register_runtime_target(target)
 
     with pytest.raises(RuntimeWiringError, match="No runtime backend factory registered"):
-        target.build_backend(
-            RuntimeBackendFactoryContext(
+        target.build_store_backend(
+            BindingStoreFactoryContext(
                 target_name="test-runtime",
-                resource_kind=ResourceKind.STORE,
                 backend_name="sqlite",
-                target=object(),
+                target=_FakeStoreTarget,
+                resource_id="test:Store",
+                qualified_class="test.Store",
+                connection=StoreConnectionRef(backend_name="sqlite"),
+                environment=RuntimeEnvironmentSettings(),
             )
         )

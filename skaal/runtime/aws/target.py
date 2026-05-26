@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from skaal.resources import ResourceKind
 from skaal.runtime._registry import (
-    RuntimeBackendFactoryContext,
     RuntimeTargetRegistration,
     register_runtime_target,
+)
+from skaal.runtime._wiring import (
+    wire_blob_binding,
+    wire_channel_binding,
+    wire_relational_binding,
+    wire_store_binding,
 )
 from skaal.runtime.aws.backends import (
     build_dynamodb_store,
@@ -16,6 +20,12 @@ from skaal.runtime.aws.backends import (
     build_s3_blob,
     build_sqs_channel,
 )
+from skaal.runtime.models import (
+    BlobConnectionRef,
+    ChannelConnectionRef,
+    RelationalConnectionRef,
+    StoreConnectionRef,
+)
 
 AWS_RUNTIME_TARGET_NAME = "aws"
 AWS_RUNTIME_TARGET = RuntimeTargetRegistration(name=AWS_RUNTIME_TARGET_NAME)
@@ -24,50 +34,42 @@ AWS_RUNTIME_TARGET = RuntimeTargetRegistration(name=AWS_RUNTIME_TARGET_NAME)
 def register_builtin_runtime_target() -> RuntimeTargetRegistration:
     register_runtime_target(AWS_RUNTIME_TARGET)
 
-    AWS_RUNTIME_TARGET.register_binding_wirer(ResourceKind.STORE, wire_store_binding)
-    AWS_RUNTIME_TARGET.register_binding_wirer(ResourceKind.BLOB, wire_blob_binding)
-    AWS_RUNTIME_TARGET.register_binding_wirer(ResourceKind.RELATIONAL, wire_relational_binding)
-    AWS_RUNTIME_TARGET.register_binding_wirer(ResourceKind.CHANNEL, wire_channel_binding)
+    AWS_RUNTIME_TARGET.register_store_binding_wirer(wire_store_binding)
+    AWS_RUNTIME_TARGET.register_blob_binding_wirer(wire_blob_binding)
+    AWS_RUNTIME_TARGET.register_relational_binding_wirer(wire_relational_binding)
+    AWS_RUNTIME_TARGET.register_channel_binding_wirer(wire_channel_binding)
 
-    AWS_RUNTIME_TARGET.register_backend_factory(
-        ResourceKind.STORE, "dynamodb", build_dynamodb_store
+    AWS_RUNTIME_TARGET.register_store_backend_factory(
+        "dynamodb",
+        build_dynamodb_store,
+        connection_cls=StoreConnectionRef,
     )
-    AWS_RUNTIME_TARGET.register_backend_factory(ResourceKind.STORE, "redis", build_redis_store)
-    AWS_RUNTIME_TARGET.register_backend_factory(ResourceKind.BLOB, "s3", build_s3_blob)
-    AWS_RUNTIME_TARGET.register_backend_factory(
-        ResourceKind.RELATIONAL,
+    AWS_RUNTIME_TARGET.register_store_backend_factory(
+        "redis",
+        build_redis_store,
+        connection_cls=StoreConnectionRef,
+    )
+    AWS_RUNTIME_TARGET.register_blob_backend_factory(
+        "s3",
+        build_s3_blob,
+        connection_cls=BlobConnectionRef,
+    )
+    AWS_RUNTIME_TARGET.register_relational_backend_factory(
         "postgres",
         build_postgres_relational,
+        connection_cls=RelationalConnectionRef,
     )
-    AWS_RUNTIME_TARGET.register_backend_factory(
-        ResourceKind.CHANNEL,
+    AWS_RUNTIME_TARGET.register_channel_backend_factory(
         "redis-channel",
         build_redis_channel,
+        connection_cls=ChannelConnectionRef,
     )
-    AWS_RUNTIME_TARGET.register_backend_factory(ResourceKind.CHANNEL, "sqs", build_sqs_channel)
+    AWS_RUNTIME_TARGET.register_channel_backend_factory(
+        "sqs",
+        build_sqs_channel,
+        connection_cls=ChannelConnectionRef,
+    )
     return AWS_RUNTIME_TARGET
-
-
-def wire_store_binding(context: RuntimeBackendFactoryContext) -> None:
-    backend = AWS_RUNTIME_TARGET.build_backend(context)
-    context.target.wire(backend)
-
-
-def wire_blob_binding(context: RuntimeBackendFactoryContext) -> None:
-    backend = AWS_RUNTIME_TARGET.build_backend(context)
-    context.target.wire(backend)
-
-
-def wire_relational_binding(context: RuntimeBackendFactoryContext) -> None:
-    from skaal.table import wire_relational_model
-
-    backend = AWS_RUNTIME_TARGET.build_backend(context)
-    wire_relational_model(context.target, backend)
-
-
-def wire_channel_binding(context: RuntimeBackendFactoryContext) -> None:
-    backend = AWS_RUNTIME_TARGET.build_backend(context)
-    context.target.wire(backend, backend_name=context.backend_name)
 
 
 __all__ = [

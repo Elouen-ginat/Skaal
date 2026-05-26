@@ -18,11 +18,19 @@ from skaal.binding.registry import BackendSpec, lookup
 from skaal.errors import SkaalConfigError
 from skaal.plugins import Plugin, PluginRegistry, load_plugins
 from skaal.resources import ResourceKind
+from skaal.runtime._factory import BindingStoreFactoryContext
 from skaal.runtime._registry import (
-    RuntimeBackendFactoryContext,
+    RuntimeEnvironmentSettings,
     RuntimeTargetRegistration,
     get_runtime_target,
 )
+from skaal.runtime.models import StoreConnectionRef
+
+
+class _FakeStoreTarget:
+    @classmethod
+    def wire(cls, backend: object) -> None:
+        _ = backend
 
 
 class _FakePlugin(Plugin):
@@ -55,7 +63,7 @@ def _fake_runtime_adapter(*_: object) -> None:
     return None
 
 
-def _fake_runtime_backend_factory(context: RuntimeBackendFactoryContext) -> str:
+def _fake_runtime_backend_factory(context: BindingStoreFactoryContext[StoreConnectionRef]) -> str:
     return f"{context.target_name}:{context.backend_name}"
 
 
@@ -70,6 +78,7 @@ class _FakeRuntimePlugin(Plugin):
             ResourceKind.STORE,
             "fake-store",
             _fake_runtime_backend_factory,
+            connection_cls=StoreConnectionRef,
         )
 
 
@@ -192,12 +201,15 @@ def test_load_plugins_can_register_runtime_target(
     target = get_runtime_target("fake-runtime")
     assert target.adapter_for(ResourceKind.STORE) is _fake_runtime_adapter
     assert (
-        target.build_backend(
-            RuntimeBackendFactoryContext(
+        target.build_store_backend(
+            BindingStoreFactoryContext(
                 target_name="fake-runtime",
-                resource_kind=ResourceKind.STORE,
                 backend_name="fake-store",
-                target=object(),
+                target=_FakeStoreTarget,
+                resource_id="tests.plugins:FakeStore",
+                qualified_class="tests.plugins.FakeStore",
+                connection=StoreConnectionRef(backend_name="fake-store"),
+                environment=RuntimeEnvironmentSettings(),
             )
         )
         == "fake-runtime:fake-store"

@@ -18,7 +18,12 @@ from skaal.backends.implementations.data import (
     SqliteBackend,
 )
 from skaal.backends.implementations.local import LocalMap
-from skaal.backends.implementations.messaging import RedisStreamChannel, SqsChannelBackend
+from skaal.backends.implementations.messaging import (
+    InProcessChannelBackend,
+    PubsubChannelBackend,
+    RedisStreamChannel,
+    SqsChannelBackend,
+)
 
 __all__ = [
     "BigQueryBackend",
@@ -27,8 +32,10 @@ __all__ = [
     "FirestoreBackend",
     "FsspecBlobBackend",
     "GCSBlobBackend",
+    "InProcessChannelBackend",
     "LocalMap",
     "PostgresBackend",
+    "PubsubChannelBackend",
     "RedisBackend",
     "RedisStreamChannel",
     "S3BlobBackend",
