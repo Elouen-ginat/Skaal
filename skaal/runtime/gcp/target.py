@@ -20,10 +20,13 @@ from skaal.runtime.gcp.backends import (
     build_pubsub_channel,
 )
 from skaal.runtime.models import (
-    BlobConnectionRef,
-    ChannelConnectionRef,
-    RelationalConnectionRef,
-    StoreConnectionRef,
+    BigQueryRelationalConnectionRef,
+    FirestoreStoreConnectionRef,
+    GcpPostgresRelationalConnectionRef,
+    GcsBlobConnectionRef,
+    PubsubChannelConnectionRef,
+    RedisChannelConnectionRef,
+    RedisStoreConnectionRef,
 )
 
 GCP_RUNTIME_TARGET_NAME = "gcp"
@@ -41,7 +44,7 @@ def register_builtin_runtime_target() -> RuntimeTargetRegistration:
     GCP_RUNTIME_TARGET.register_store_backend_factory(
         "firestore",
         build_firestore_store,
-        connection_cls=StoreConnectionRef,
+        connection_cls=FirestoreStoreConnectionRef,
     )
     # Reuse the Redis store factory from the AWS package so plain Redis pins
     # work on GCP without duplicating the wiring code.
@@ -50,27 +53,27 @@ def register_builtin_runtime_target() -> RuntimeTargetRegistration:
     GCP_RUNTIME_TARGET.register_store_backend_factory(
         "redis",
         build_redis_store,
-        connection_cls=StoreConnectionRef,
+        connection_cls=RedisStoreConnectionRef,
     )
     GCP_RUNTIME_TARGET.register_blob_backend_factory(
         "gcs",
         build_gcs_blob,
-        connection_cls=BlobConnectionRef,
+        connection_cls=GcsBlobConnectionRef,
     )
     GCP_RUNTIME_TARGET.register_relational_backend_factory(
         "postgres",
         build_postgres_relational,
-        connection_cls=RelationalConnectionRef,
+        connection_cls=GcpPostgresRelationalConnectionRef,
     )
     GCP_RUNTIME_TARGET.register_relational_backend_factory(
         "bigquery",
         build_bigquery_relational,
-        connection_cls=RelationalConnectionRef,
+        connection_cls=BigQueryRelationalConnectionRef,
     )
     GCP_RUNTIME_TARGET.register_channel_backend_factory(
         "pubsub",
         build_pubsub_channel,
-        connection_cls=ChannelConnectionRef,
+        connection_cls=PubsubChannelConnectionRef,
     )
     # The Redis-channel factory is reused from AWS for cross-cloud parity.
     from skaal.runtime.aws.backends import build_redis_channel
@@ -78,7 +81,7 @@ def register_builtin_runtime_target() -> RuntimeTargetRegistration:
     GCP_RUNTIME_TARGET.register_channel_backend_factory(
         "redis-channel",
         build_redis_channel,
-        connection_cls=ChannelConnectionRef,
+        connection_cls=RedisChannelConnectionRef,
     )
     return GCP_RUNTIME_TARGET
 

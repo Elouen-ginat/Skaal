@@ -16,10 +16,11 @@ from skaal.runtime._factory import (
 )
 from skaal.runtime._registry import RuntimeEnvironmentSettings
 from skaal.runtime.models import (
-    BlobConnectionRef,
-    ChannelConnectionRef,
-    RelationalConnectionRef,
-    StoreConnectionRef,
+    BigQueryRelationalConnectionRef,
+    FirestoreStoreConnectionRef,
+    GcpPostgresRelationalConnectionRef,
+    GcsBlobConnectionRef,
+    PubsubChannelConnectionRef,
 )
 
 
@@ -49,7 +50,9 @@ else:
         return cast(GcpSecretManagerClient, secretmanager.SecretManagerServiceClient())
 
 
-def build_firestore_store(context: BindingStoreFactoryContext[StoreConnectionRef]) -> Any:
+def build_firestore_store(
+    context: BindingStoreFactoryContext[FirestoreStoreConnectionRef],
+) -> Any:
     """Build a `FirestoreBackend` from the GCP synth's emitted env vars.
 
     Skaal provisions one Firestore *database* per `Store` (named via the
@@ -60,32 +63,43 @@ def build_firestore_store(context: BindingStoreFactoryContext[StoreConnectionRef
     """
     from skaal.backends.implementations.data import FirestoreBackend
 
-    [database_key] = context.connection.env_var_keys
-    database = require_env_var(context.environment, database_key, context.resource_id)
+    database = require_env_var(
+        context.environment,
+        context.connection.database_env_var,
+        context.resource_id,
+    )
     collection = context.resource_id.rsplit(":", 1)[-1] or context.resource_id
     project = context.environment.resolved_gcp_project()
     return FirestoreBackend(collection=collection, project=project, database=database)
 
 
-def build_gcs_blob(context: BindingBlobFactoryContext[BlobConnectionRef]) -> Any:
+def build_gcs_blob(context: BindingBlobFactoryContext[GcsBlobConnectionRef]) -> Any:
     from skaal.backends.implementations.blob import GCSBlobBackend
 
-    [bucket_key] = context.connection.env_var_keys
-    bucket = require_env_var(context.environment, bucket_key, context.resource_id)
+    bucket = require_env_var(
+        context.environment,
+        context.connection.bucket_env_var,
+        context.resource_id,
+    )
     return GCSBlobBackend(bucket=bucket, namespace=context.target_namespace)
 
 
-def build_pubsub_channel(context: BindingChannelFactoryContext[ChannelConnectionRef]) -> Any:
+def build_pubsub_channel(
+    context: BindingChannelFactoryContext[PubsubChannelConnectionRef],
+) -> Any:
     from skaal.backends.implementations.messaging import PubsubChannelBackend
 
-    [topic_key] = context.connection.env_var_keys
-    topic = require_env_var(context.environment, topic_key, context.resource_id)
+    topic = require_env_var(
+        context.environment,
+        context.connection.topic_env_var,
+        context.resource_id,
+    )
     project = require_project(context.environment, context.resource_id)
     return PubsubChannelBackend(project=project, topic=topic)
 
 
 def build_postgres_relational(
-    context: BindingRelationalFactoryContext[RelationalConnectionRef],
+    context: BindingRelationalFactoryContext[GcpPostgresRelationalConnectionRef],
 ) -> Any:
     """Build a Postgres backend wired against Cloud SQL.
 
@@ -96,9 +110,16 @@ def build_postgres_relational(
     """
     from skaal.backends.implementations.data import PostgresBackend
 
-    conn_key, secret_key = context.connection.env_var_keys
-    conn_name = require_env_var(context.environment, conn_key, context.resource_id)
-    secret_id = require_env_var(context.environment, secret_key, context.resource_id)
+    conn_name = require_env_var(
+        context.environment,
+        context.connection.connection_name_env_var,
+        context.resource_id,
+    )
+    secret_id = require_env_var(
+        context.environment,
+        context.connection.secret_id_env_var,
+        context.resource_id,
+    )
     project = context.environment.resolved_gcp_project()
     payload = load_secret_payload(secret_id, project=project)
     username = require_secret_field(payload, "username", context.resource_id)
@@ -113,14 +134,21 @@ def build_postgres_relational(
 
 
 def build_bigquery_relational(
-    context: BindingRelationalFactoryContext[RelationalConnectionRef],
+    context: BindingRelationalFactoryContext[BigQueryRelationalConnectionRef],
 ) -> Any:
     """Build a `BigQueryBackend` from the GCP synth's emitted env vars."""
     from skaal.backends.implementations.data import BigQueryBackend
 
-    dataset_key, project_key = context.connection.env_var_keys
-    dataset = require_env_var(context.environment, dataset_key, context.resource_id)
-    project = require_env_var(context.environment, project_key, context.resource_id)
+    dataset = require_env_var(
+        context.environment,
+        context.connection.dataset_env_var,
+        context.resource_id,
+    )
+    project = require_env_var(
+        context.environment,
+        context.connection.project_env_var,
+        context.resource_id,
+    )
     return BigQueryBackend(project=project, dataset=dataset)
 
 

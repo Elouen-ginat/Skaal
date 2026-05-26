@@ -16,10 +16,12 @@ from skaal.runtime._factory import (
 )
 from skaal.runtime._registry import RuntimeEnvironmentSettings
 from skaal.runtime.models import (
-    BlobConnectionRef,
-    ChannelConnectionRef,
-    RelationalConnectionRef,
-    StoreConnectionRef,
+    AwsPostgresRelationalConnectionRef,
+    DynamoStoreConnectionRef,
+    RedisChannelConnectionRef,
+    RedisStoreConnectionRef,
+    S3BlobConnectionRef,
+    SqsChannelConnectionRef,
 )
 
 
@@ -41,39 +43,49 @@ else:
         return cast(AwsSecretsManagerClient, boto3.client("secretsmanager", region_name=region))
 
 
-def build_dynamodb_store(context: BindingStoreFactoryContext[StoreConnectionRef]) -> Any:
+def build_dynamodb_store(context: BindingStoreFactoryContext[DynamoStoreConnectionRef]) -> Any:
     from skaal.backends.implementations.data import DynamoBackend
 
-    [table_key] = context.connection.env_var_keys
-    table_name = require_env_var(context.environment, table_key, context.resource_id)
+    table_name = require_env_var(
+        context.environment,
+        context.connection.table_env_var,
+        context.resource_id,
+    )
     region = context.environment.resolved_aws_region() or "us-east-1"
     return DynamoBackend(table_name=table_name, region=region)
 
 
-def build_redis_store(context: BindingStoreFactoryContext[StoreConnectionRef]) -> Any:
+def build_redis_store(context: BindingStoreFactoryContext[RedisStoreConnectionRef]) -> Any:
     from skaal.backends.implementations.data import RedisBackend
 
-    [url_key] = context.connection.env_var_keys
-    url = require_env_var(context.environment, url_key, context.resource_id)
+    url = require_env_var(context.environment, context.connection.url_env_var, context.resource_id)
     return RedisBackend(url=url, namespace=context.target_namespace)
 
 
-def build_s3_blob(context: BindingBlobFactoryContext[BlobConnectionRef]) -> Any:
+def build_s3_blob(context: BindingBlobFactoryContext[S3BlobConnectionRef]) -> Any:
     from skaal.backends.implementations.blob import S3BlobBackend
 
-    [bucket_key] = context.connection.env_var_keys
-    bucket = require_env_var(context.environment, bucket_key, context.resource_id)
+    bucket = require_env_var(
+        context.environment,
+        context.connection.bucket_env_var,
+        context.resource_id,
+    )
     return S3BlobBackend(bucket=bucket, namespace=context.target_namespace)
 
 
 def build_postgres_relational(
-    context: BindingRelationalFactoryContext[RelationalConnectionRef],
+    context: BindingRelationalFactoryContext[AwsPostgresRelationalConnectionRef],
 ) -> Any:
     from skaal.backends.implementations.data import PostgresBackend
 
-    host_key, secret_key = context.connection.env_var_keys
-    host = require_env_var(context.environment, host_key, context.resource_id)
-    secret_arn = require_env_var(context.environment, secret_key, context.resource_id)
+    host = require_env_var(
+        context.environment, context.connection.host_env_var, context.resource_id
+    )
+    secret_arn = require_env_var(
+        context.environment,
+        context.connection.secret_arn_env_var,
+        context.resource_id,
+    )
     region = aws_region(context.environment)
     secret = load_secret_payload(secret_arn, region=region)
     username = require_secret_field(secret, "username", context.resource_id)
@@ -84,19 +96,21 @@ def build_postgres_relational(
     return PostgresBackend(dsn=dsn, namespace=context.target_namespace)
 
 
-def build_redis_channel(context: BindingChannelFactoryContext[ChannelConnectionRef]) -> Any:
+def build_redis_channel(context: BindingChannelFactoryContext[RedisChannelConnectionRef]) -> Any:
     from skaal.backends.implementations.messaging import RedisStreamChannel
 
-    [url_key] = context.connection.env_var_keys
-    url = require_env_var(context.environment, url_key, context.resource_id)
+    url = require_env_var(context.environment, context.connection.url_env_var, context.resource_id)
     return RedisStreamChannel(url=url, namespace=context.target_namespace)
 
 
-def build_sqs_channel(context: BindingChannelFactoryContext[ChannelConnectionRef]) -> Any:
+def build_sqs_channel(context: BindingChannelFactoryContext[SqsChannelConnectionRef]) -> Any:
     from skaal.backends.implementations.messaging import SqsChannelBackend
 
-    [url_key] = context.connection.env_var_keys
-    queue_url = require_env_var(context.environment, url_key, context.resource_id)
+    queue_url = require_env_var(
+        context.environment,
+        context.connection.queue_url_env_var,
+        context.resource_id,
+    )
     return SqsChannelBackend(queue_url=queue_url, region=aws_region(context.environment))
 
 

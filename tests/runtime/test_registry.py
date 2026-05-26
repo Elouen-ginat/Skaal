@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pytest
 
 from skaal.errors import RuntimeWiringError, SkaalConfigError
@@ -20,6 +22,11 @@ class _FakeStoreTarget:
     @classmethod
     def wire(cls, backend: object) -> None:
         _ = backend
+
+
+class _FakeSqliteStoreConnectionRef(StoreConnectionRef):
+    connection_type: Literal["test-sqlite-store"] = "test-sqlite-store"
+    backend_name: Literal["sqlite"] = "sqlite"
 
 
 def test_builtin_runtime_targets_are_registered() -> None:
@@ -47,7 +54,7 @@ def test_runtime_target_backend_factory_lookup_is_scoped_by_kind() -> None:
                 target=_FakeStoreTarget,
                 resource_id="test:Store",
                 qualified_class="test.Store",
-                connection=StoreConnectionRef(backend_name="sqlite"),
+                connection=_FakeSqliteStoreConnectionRef(),
                 environment=RuntimeEnvironmentSettings(),
             )
         )

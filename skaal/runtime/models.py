@@ -11,17 +11,14 @@ from skaal.deploy.aws._config import AwsEnvConfig
 from skaal.deploy.gcp._config import GcpEnvConfig
 from skaal.resources import BoundPlan, BoundResource, Environment, ResourceKind, Target
 
-RuntimeOptionValue = str | int | float | bool
-
 
 class _ConnectionRefBase(BaseModel):
     """Shared shape for one runtime-bound backend reference."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    connection_type: str
     backend_name: str
-    env_var_keys: tuple[str, ...] = ()
-    options: dict[str, RuntimeOptionValue] = Field(default_factory=dict)
 
 
 class StoreConnectionRef(_ConnectionRefBase):
@@ -30,10 +27,40 @@ class StoreConnectionRef(_ConnectionRefBase):
     kind: Literal[ResourceKind.STORE] = ResourceKind.STORE
 
 
+class DynamoStoreConnectionRef(StoreConnectionRef):
+    connection_type: Literal["aws-dynamodb-store"] = "aws-dynamodb-store"
+    backend_name: Literal["dynamodb"] = "dynamodb"
+    table_env_var: str
+
+
+class RedisStoreConnectionRef(StoreConnectionRef):
+    connection_type: Literal["redis-store"] = "redis-store"
+    backend_name: Literal["redis"] = "redis"
+    url_env_var: str
+
+
+class FirestoreStoreConnectionRef(StoreConnectionRef):
+    connection_type: Literal["gcp-firestore-store"] = "gcp-firestore-store"
+    backend_name: Literal["firestore"] = "firestore"
+    database_env_var: str
+
+
 class BlobConnectionRef(_ConnectionRefBase):
     """Cold-start contract for one `BlobStore[B]` resource."""
 
     kind: Literal[ResourceKind.BLOB] = ResourceKind.BLOB
+
+
+class S3BlobConnectionRef(BlobConnectionRef):
+    connection_type: Literal["aws-s3-blob"] = "aws-s3-blob"
+    backend_name: Literal["s3"] = "s3"
+    bucket_env_var: str
+
+
+class GcsBlobConnectionRef(BlobConnectionRef):
+    connection_type: Literal["gcp-gcs-blob"] = "gcp-gcs-blob"
+    backend_name: Literal["gcs"] = "gcs"
+    bucket_env_var: str
 
 
 class RelationalConnectionRef(_ConnectionRefBase):
@@ -42,10 +69,49 @@ class RelationalConnectionRef(_ConnectionRefBase):
     kind: Literal[ResourceKind.RELATIONAL] = ResourceKind.RELATIONAL
 
 
+class AwsPostgresRelationalConnectionRef(RelationalConnectionRef):
+    connection_type: Literal["aws-postgres-relational"] = "aws-postgres-relational"
+    backend_name: Literal["postgres"] = "postgres"
+    host_env_var: str
+    secret_arn_env_var: str
+
+
+class GcpPostgresRelationalConnectionRef(RelationalConnectionRef):
+    connection_type: Literal["gcp-postgres-relational"] = "gcp-postgres-relational"
+    backend_name: Literal["postgres"] = "postgres"
+    connection_name_env_var: str
+    secret_id_env_var: str
+
+
+class BigQueryRelationalConnectionRef(RelationalConnectionRef):
+    connection_type: Literal["gcp-bigquery-relational"] = "gcp-bigquery-relational"
+    backend_name: Literal["bigquery"] = "bigquery"
+    dataset_env_var: str
+    project_env_var: str
+
+
 class ChannelConnectionRef(_ConnectionRefBase):
     """Cold-start contract for one `Topic[T, B]` resource."""
 
     kind: Literal[ResourceKind.CHANNEL] = ResourceKind.CHANNEL
+
+
+class RedisChannelConnectionRef(ChannelConnectionRef):
+    connection_type: Literal["redis-channel"] = "redis-channel"
+    backend_name: Literal["redis-channel"] = "redis-channel"
+    url_env_var: str
+
+
+class SqsChannelConnectionRef(ChannelConnectionRef):
+    connection_type: Literal["aws-sqs-channel"] = "aws-sqs-channel"
+    backend_name: Literal["sqs"] = "sqs"
+    queue_url_env_var: str
+
+
+class PubsubChannelConnectionRef(ChannelConnectionRef):
+    connection_type: Literal["gcp-pubsub-channel"] = "gcp-pubsub-channel"
+    backend_name: Literal["pubsub"] = "pubsub"
+    topic_env_var: str
 
 
 class SecretConnectionRef(_ConnectionRefBase):
@@ -54,13 +120,33 @@ class SecretConnectionRef(_ConnectionRefBase):
     kind: Literal[ResourceKind.SECRET] = ResourceKind.SECRET
 
 
+class AwsSecretManagerConnectionRef(SecretConnectionRef):
+    connection_type: Literal["aws-secret-manager"] = "aws-secret-manager"
+    backend_name: Literal["aws-secrets-manager"] = "aws-secrets-manager"
+    secret_arn_env_var: str
+
+
+class GcpSecretManagerConnectionRef(SecretConnectionRef):
+    connection_type: Literal["gcp-secret-manager"] = "gcp-secret-manager"
+    backend_name: Literal["gcp-secret-manager"] = "gcp-secret-manager"
+    secret_id_env_var: str
+
+
 BackendConnectionRef = Annotated[
-    StoreConnectionRef
-    | BlobConnectionRef
-    | RelationalConnectionRef
-    | ChannelConnectionRef
-    | SecretConnectionRef,
-    Field(discriminator="kind"),
+    DynamoStoreConnectionRef
+    | RedisStoreConnectionRef
+    | FirestoreStoreConnectionRef
+    | S3BlobConnectionRef
+    | GcsBlobConnectionRef
+    | AwsPostgresRelationalConnectionRef
+    | GcpPostgresRelationalConnectionRef
+    | BigQueryRelationalConnectionRef
+    | RedisChannelConnectionRef
+    | SqsChannelConnectionRef
+    | PubsubChannelConnectionRef
+    | AwsSecretManagerConnectionRef
+    | GcpSecretManagerConnectionRef,
+    Field(discriminator="connection_type"),
 ]
 
 
@@ -146,73 +232,50 @@ def _connection_for_aws_resource(
     config: AwsEnvConfig,
 ) -> BackendConnectionRef | None:
     slug_key = resource_slug_key(resource)
-    options = _normalize_options(resource.options)
     backend = resource.backend
     kind = resource.resource.kind
 
     if kind is ResourceKind.STORE:
         if backend == "dynamodb":
-            return StoreConnectionRef(
-                backend_name=backend,
-                env_var_keys=(f"{config.dynamodb.env_var_prefix}{slug_key}",),
-                options=options,
+            return DynamoStoreConnectionRef(
+                table_env_var=f"{config.dynamodb.env_var_prefix}{slug_key}",
             )
         if backend == "redis":
-            return StoreConnectionRef(
-                backend_name=backend,
-                env_var_keys=(
-                    f"{config.redis.env_var_prefix}{slug_key}{config.redis.env_var_suffix}",
-                ),
-                options=options,
+            return RedisStoreConnectionRef(
+                url_env_var=f"{config.redis.env_var_prefix}{slug_key}{config.redis.env_var_suffix}",
             )
         return None
 
     if kind is ResourceKind.BLOB:
         if backend == "s3":
-            return BlobConnectionRef(
-                backend_name=backend,
-                env_var_keys=(f"{config.s3.env_var_prefix}{slug_key}",),
-                options=options,
+            return S3BlobConnectionRef(
+                bucket_env_var=f"{config.s3.env_var_prefix}{slug_key}",
             )
         return None
 
     if kind is ResourceKind.RELATIONAL:
         if backend == "postgres":
-            return RelationalConnectionRef(
-                backend_name=backend,
-                env_var_keys=(
-                    f"{config.postgres.env_var_prefix}{slug_key}_HOST",
-                    f"{config.postgres.env_var_prefix}{slug_key}_SECRET_ARN",
-                ),
-                options=options,
+            return AwsPostgresRelationalConnectionRef(
+                host_env_var=f"{config.postgres.env_var_prefix}{slug_key}_HOST",
+                secret_arn_env_var=f"{config.postgres.env_var_prefix}{slug_key}_SECRET_ARN",
             )
         return None
 
     if kind is ResourceKind.CHANNEL:
         if backend == "sqs":
-            return ChannelConnectionRef(
-                backend_name=backend,
-                env_var_keys=(f"{config.sqs.env_var_prefix}{slug_key}{config.sqs.env_var_suffix}",),
-                options=options,
+            return SqsChannelConnectionRef(
+                queue_url_env_var=f"{config.sqs.env_var_prefix}{slug_key}{config.sqs.env_var_suffix}",
             )
         if backend == "redis-channel":
-            return ChannelConnectionRef(
-                backend_name=backend,
-                env_var_keys=(
-                    f"{config.redis.env_var_prefix}{slug_key}{config.redis.env_var_suffix}",
-                ),
-                options=options,
+            return RedisChannelConnectionRef(
+                url_env_var=f"{config.redis.env_var_prefix}{slug_key}{config.redis.env_var_suffix}",
             )
         return None
 
     if kind is ResourceKind.SECRET:
         if backend == "aws-secrets-manager":
-            return SecretConnectionRef(
-                backend_name=backend,
-                env_var_keys=(
-                    f"{config.secrets.env_var_prefix}{slug_key}{config.secrets.env_var_suffix}",
-                ),
-                options=options,
+            return AwsSecretManagerConnectionRef(
+                secret_arn_env_var=f"{config.secrets.env_var_prefix}{slug_key}{config.secrets.env_var_suffix}",
             )
         return None
 
@@ -224,109 +287,90 @@ def _connection_for_gcp_resource(
     config: GcpEnvConfig,
 ) -> BackendConnectionRef | None:
     slug_key = resource_slug_key(resource)
-    options = _normalize_options(resource.options)
     backend = resource.backend
     kind = resource.resource.kind
 
     if kind is ResourceKind.STORE:
         if backend == "firestore":
-            return StoreConnectionRef(
-                backend_name=backend,
-                env_var_keys=(f"{config.firestore.env_var_prefix}{slug_key}",),
-                options=options,
+            return FirestoreStoreConnectionRef(
+                database_env_var=f"{config.firestore.env_var_prefix}{slug_key}",
             )
         if backend == "redis":
             # Reuse the AWS Redis env-var convention so the same factory works.
-            return StoreConnectionRef(
-                backend_name=backend,
-                env_var_keys=(f"SKAAL_REDIS_{slug_key}_URL",),
-                options=options,
+            return RedisStoreConnectionRef(
+                url_env_var=f"SKAAL_REDIS_{slug_key}_URL",
             )
         return None
 
     if kind is ResourceKind.BLOB:
         if backend == "gcs":
-            return BlobConnectionRef(
-                backend_name=backend,
-                env_var_keys=(f"{config.gcs.env_var_prefix}{slug_key}",),
-                options=options,
+            return GcsBlobConnectionRef(
+                bucket_env_var=f"{config.gcs.env_var_prefix}{slug_key}",
             )
         return None
 
     if kind is ResourceKind.RELATIONAL:
         if backend == "postgres":
-            return RelationalConnectionRef(
-                backend_name=backend,
-                env_var_keys=(
-                    f"{config.postgres.env_var_prefix}{slug_key}{config.postgres.env_var_conn_suffix}",
-                    f"{config.postgres.env_var_prefix}{slug_key}{config.postgres.env_var_secret_suffix}",
+            return GcpPostgresRelationalConnectionRef(
+                connection_name_env_var=(
+                    f"{config.postgres.env_var_prefix}{slug_key}{config.postgres.env_var_conn_suffix}"
                 ),
-                options=options,
+                secret_id_env_var=(
+                    f"{config.postgres.env_var_prefix}{slug_key}{config.postgres.env_var_secret_suffix}"
+                ),
             )
         if backend == "bigquery":
-            return RelationalConnectionRef(
-                backend_name=backend,
-                env_var_keys=(
-                    f"{config.bigquery.env_var_prefix}{slug_key}{config.bigquery.env_var_dataset_suffix}",
-                    f"{config.bigquery.env_var_prefix}{slug_key}{config.bigquery.env_var_project_suffix}",
+            return BigQueryRelationalConnectionRef(
+                dataset_env_var=(
+                    f"{config.bigquery.env_var_prefix}{slug_key}{config.bigquery.env_var_dataset_suffix}"
                 ),
-                options=options,
+                project_env_var=(
+                    f"{config.bigquery.env_var_prefix}{slug_key}{config.bigquery.env_var_project_suffix}"
+                ),
             )
         return None
 
     if kind is ResourceKind.CHANNEL:
         if backend == "pubsub":
-            return ChannelConnectionRef(
-                backend_name=backend,
-                env_var_keys=(
-                    f"{config.pubsub.env_var_prefix}{slug_key}{config.pubsub.env_var_suffix}",
-                ),
-                options=options,
+            return PubsubChannelConnectionRef(
+                topic_env_var=f"{config.pubsub.env_var_prefix}{slug_key}{config.pubsub.env_var_suffix}",
             )
         if backend == "redis-channel":
-            return ChannelConnectionRef(
-                backend_name=backend,
-                env_var_keys=(f"SKAAL_REDIS_{slug_key}_URL",),
-                options=options,
+            return RedisChannelConnectionRef(
+                url_env_var=f"SKAAL_REDIS_{slug_key}_URL",
             )
         return None
 
     if kind is ResourceKind.SECRET:
         if backend == "gcp-secret-manager":
-            return SecretConnectionRef(
-                backend_name=backend,
-                env_var_keys=(
-                    f"{config.secrets.env_var_prefix}{slug_key}{config.secrets.env_var_suffix}",
-                ),
-                options=options,
+            return GcpSecretManagerConnectionRef(
+                secret_id_env_var=f"{config.secrets.env_var_prefix}{slug_key}{config.secrets.env_var_suffix}",
             )
         return None
 
     return None
 
 
-def _normalize_options(options: dict[str, str]) -> dict[str, RuntimeOptionValue]:
-    normalized: dict[str, RuntimeOptionValue] = {}
-    for key, value in options.items():
-        lowered = value.lower()
-        if lowered == "true":
-            normalized[key] = True
-            continue
-        if lowered == "false":
-            normalized[key] = False
-            continue
-        try:
-            normalized[key] = int(value)
-            continue
-        except ValueError:
-            pass
-        try:
-            normalized[key] = float(value)
-            continue
-        except ValueError:
-            pass
-        normalized[key] = value
-    return normalized
-
-
-__all__ = ["RuntimeBindingManifest", "RuntimeResourceBinding"]
+__all__ = [
+    "AwsPostgresRelationalConnectionRef",
+    "AwsSecretManagerConnectionRef",
+    "BackendConnectionRef",
+    "BigQueryRelationalConnectionRef",
+    "BlobConnectionRef",
+    "ChannelConnectionRef",
+    "DynamoStoreConnectionRef",
+    "FirestoreStoreConnectionRef",
+    "GcpPostgresRelationalConnectionRef",
+    "GcpSecretManagerConnectionRef",
+    "GcsBlobConnectionRef",
+    "PubsubChannelConnectionRef",
+    "RedisChannelConnectionRef",
+    "RedisStoreConnectionRef",
+    "RelationalConnectionRef",
+    "RuntimeBindingManifest",
+    "RuntimeResourceBinding",
+    "S3BlobConnectionRef",
+    "SecretConnectionRef",
+    "SqsChannelConnectionRef",
+    "StoreConnectionRef",
+]

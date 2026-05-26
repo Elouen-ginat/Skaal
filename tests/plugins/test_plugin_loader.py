@@ -9,7 +9,7 @@ registries afterwards so cross-test isolation is preserved.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -31,6 +31,11 @@ class _FakeStoreTarget:
     @classmethod
     def wire(cls, backend: object) -> None:
         _ = backend
+
+
+class _FakeStoreConnectionRef(StoreConnectionRef):
+    connection_type: Literal["test-fake-store"] = "test-fake-store"
+    backend_name: Literal["fake-store"] = "fake-store"
 
 
 class _FakePlugin(Plugin):
@@ -78,7 +83,7 @@ class _FakeRuntimePlugin(Plugin):
             ResourceKind.STORE,
             "fake-store",
             _fake_runtime_backend_factory,
-            connection_cls=StoreConnectionRef,
+            connection_cls=_FakeStoreConnectionRef,
         )
 
 
@@ -208,7 +213,7 @@ def test_load_plugins_can_register_runtime_target(
                 target=_FakeStoreTarget,
                 resource_id="tests.plugins:FakeStore",
                 qualified_class="tests.plugins.FakeStore",
-                connection=StoreConnectionRef(backend_name="fake-store"),
+                connection=_FakeStoreConnectionRef(),
                 environment=RuntimeEnvironmentSettings(),
             )
         )

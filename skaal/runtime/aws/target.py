@@ -21,10 +21,12 @@ from skaal.runtime.aws.backends import (
     build_sqs_channel,
 )
 from skaal.runtime.models import (
-    BlobConnectionRef,
-    ChannelConnectionRef,
-    RelationalConnectionRef,
-    StoreConnectionRef,
+    AwsPostgresRelationalConnectionRef,
+    DynamoStoreConnectionRef,
+    RedisChannelConnectionRef,
+    RedisStoreConnectionRef,
+    S3BlobConnectionRef,
+    SqsChannelConnectionRef,
 )
 
 AWS_RUNTIME_TARGET_NAME = "aws"
@@ -42,32 +44,32 @@ def register_builtin_runtime_target() -> RuntimeTargetRegistration:
     AWS_RUNTIME_TARGET.register_store_backend_factory(
         "dynamodb",
         build_dynamodb_store,
-        connection_cls=StoreConnectionRef,
+        connection_cls=DynamoStoreConnectionRef,
     )
     AWS_RUNTIME_TARGET.register_store_backend_factory(
         "redis",
         build_redis_store,
-        connection_cls=StoreConnectionRef,
+        connection_cls=RedisStoreConnectionRef,
     )
     AWS_RUNTIME_TARGET.register_blob_backend_factory(
         "s3",
         build_s3_blob,
-        connection_cls=BlobConnectionRef,
+        connection_cls=S3BlobConnectionRef,
     )
     AWS_RUNTIME_TARGET.register_relational_backend_factory(
         "postgres",
         build_postgres_relational,
-        connection_cls=RelationalConnectionRef,
+        connection_cls=AwsPostgresRelationalConnectionRef,
     )
     AWS_RUNTIME_TARGET.register_channel_backend_factory(
         "redis-channel",
         build_redis_channel,
-        connection_cls=ChannelConnectionRef,
+        connection_cls=RedisChannelConnectionRef,
     )
     AWS_RUNTIME_TARGET.register_channel_backend_factory(
         "sqs",
         build_sqs_channel,
-        connection_cls=ChannelConnectionRef,
+        connection_cls=SqsChannelConnectionRef,
     )
     return AWS_RUNTIME_TARGET
 

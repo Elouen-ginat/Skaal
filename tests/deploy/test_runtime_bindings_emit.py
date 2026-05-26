@@ -71,5 +71,4 @@ def test_runtime_bindings_emit_store_env_var_keys(tmp_path: Path) -> None:
     [binding] = manifest.bindings
     assert binding.resource_id.endswith("Counts")
     assert binding.connection.backend_name == "dynamodb"
-    [env_key] = binding.connection.env_var_keys
-    assert env_key.startswith("SKAAL_TABLE_COUNTS_")
+    assert binding.connection.table_env_var.startswith("SKAAL_TABLE_COUNTS_")

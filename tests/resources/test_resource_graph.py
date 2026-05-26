@@ -12,7 +12,6 @@ from skaal import (
     Artefact,
     ArtefactPlan,
     BackendWiring,
-    ConnectionDescriptor,
     EnvVarKey,
     GcpRoleSpec,
     IamAction,
@@ -20,6 +19,7 @@ from skaal import (
 )
 from skaal.permissions import PermissionVerb
 from skaal.resources import Target, _normalize_backend_to_name, _normalize_target_to_id
+from skaal.resources.connection import DynamoStoreConnectionDescriptor
 from skaal.resources.secret import SecretProvider, SecretRef, secret
 
 
@@ -33,14 +33,11 @@ def test_env_var_key_defaults_to_primary_role() -> None:
     assert key.role == "primary"
 
 
-def test_connection_descriptor_round_trips_options() -> None:
-    desc = ConnectionDescriptor(
-        kind=ResourceKind.STORE,
-        backend_name="dynamodb",
-        env_var_keys=(EnvVarKey(name="SKAAL_TABLE_USERS"),),
-        options={"endpoint": "http://localhost:8000", "retry": 3},
+def test_connection_descriptor_round_trips_explicit_fields() -> None:
+    desc = DynamoStoreConnectionDescriptor(
+        table_env_var=EnvVarKey(name="SKAAL_TABLE_USERS"),
     )
-    round_tripped = ConnectionDescriptor.model_validate_json(desc.model_dump_json())
+    round_tripped = DynamoStoreConnectionDescriptor.model_validate_json(desc.model_dump_json())
     assert round_tripped == desc
 
 

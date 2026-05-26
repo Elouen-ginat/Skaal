@@ -39,7 +39,7 @@ def test_wire_app_from_environment_wires_dynamodb_store() -> None:
 
     _, manifest = _bound_and_manifest(app)
     [binding] = manifest.bindings
-    [env_key] = binding.connection.env_var_keys
+    env_key = binding.connection.table_env_var
 
     wire_app_from_environment(
         app,
@@ -86,7 +86,7 @@ def test_wire_app_from_environment_wires_s3_blob() -> None:
 
     _, manifest = _bound_and_manifest(app)
     [binding] = manifest.bindings
-    [env_key] = binding.connection.env_var_keys
+    env_key = binding.connection.bucket_env_var
 
     wire_app_from_environment(app, manifest=manifest, env={env_key: "skaal-uploads-bucket"})
 
@@ -137,7 +137,8 @@ def test_wire_app_from_environment_wires_postgres_relational(
 
     _, manifest = _bound_and_manifest(app)
     [binding] = manifest.bindings
-    host_key, secret_key = binding.connection.env_var_keys
+    host_key = binding.connection.host_env_var
+    secret_key = binding.connection.secret_arn_env_var
 
     wire_app_from_environment(
         app,
@@ -171,7 +172,7 @@ async def test_wire_app_from_environment_wires_redis_channel() -> None:
 
     _, manifest = _bound_and_manifest(app)
     [binding] = manifest.bindings
-    [env_key] = binding.connection.env_var_keys
+    env_key = binding.connection.url_env_var
 
     wire_app_from_environment(
         app,
@@ -221,7 +222,7 @@ async def test_wire_app_from_environment_wires_sqs_channel(monkeypatch: pytest.M
 
     _, manifest = _bound_and_manifest(app)
     [binding] = manifest.bindings
-    [env_key] = binding.connection.env_var_keys
+    env_key = binding.connection.queue_url_env_var
 
     wire_app_from_environment(
         app,

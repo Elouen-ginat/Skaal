@@ -145,7 +145,7 @@ async def test_wire_app_from_environment_wires_pubsub_channel(
 
     _, manifest = _bound_and_manifest(app)
     [binding] = manifest.bindings
-    [env_key] = binding.connection.env_var_keys
+    env_key = binding.connection.topic_env_var
 
     published: list[tuple[str, bytes]] = []
     created: list[dict[str, str]] = []
@@ -199,7 +199,7 @@ def test_wire_app_from_environment_requires_project_for_pubsub() -> None:
 
     _, manifest = _bound_and_manifest(app)
     [binding] = manifest.bindings
-    [env_key] = binding.connection.env_var_keys
+    env_key = binding.connection.topic_env_var
 
     with pytest.raises(RuntimeWiringError, match="GOOGLE_CLOUD_PROJECT"):
         wire_app_from_environment(app, manifest=manifest, env={env_key: "events-topic"})
