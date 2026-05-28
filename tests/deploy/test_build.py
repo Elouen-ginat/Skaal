@@ -197,8 +197,7 @@ def test_build_artefacts_renders_mangum_backed_asgi_handler(tmp_path: Path) -> N
     handler = (resource_dir / "handler.py").read_text(encoding="utf-8")
     pyproject = (resource_dir / "pyproject.toml").read_text(encoding="utf-8")
 
-    assert "from mangum import Mangum" in handler
-    assert '_ASGI_HANDLER = Mangum(_resolve_asgi_app(), lifespan="off")' in handler
+    assert "from skaal.runtime.aws.handler import lambda_handler" in handler
     assert '"skaal[runtime,aws,fastapi]"' in pyproject
 
 
@@ -274,7 +273,7 @@ def test_build_artefacts_groups_function_artefacts_by_backend(tmp_path: Path) ->
     assert len(manifest.resources) == 2
     assert {entry.slug for entry in manifest.resources} == {"functions-lambda"}
     handler = (out / "functions-lambda" / "handler.py").read_text(encoding="utf-8")
-    assert 'os.environ.get("SKAAL_RESOURCE_BARE_NAME", "")' in handler
+    assert "from skaal.runtime.aws.handler import lambda_handler" in handler
 
 
 def test_build_artefacts_dev_mode_keeps_slow_install_path(tmp_path: Path) -> None:
